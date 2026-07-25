@@ -1,7 +1,12 @@
-export default function Home() {
-  return (
-    <main>
-      <h1>Chitthiya</h1>
-    </main>
-  );
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
+
+export default async function Home() {
+  const session = await getSession();
+
+  if (session) {
+    redirect("/journal");
+  } else {
+    redirect("/login");
+  }
 }
