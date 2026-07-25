@@ -10,14 +10,12 @@ interface UnlockToggleProps {
 }
 
 export default function UnlockToggle({ entry, activeSeat }: UnlockToggleProps) {
-  const updateEntry = useEntries((s) => s.updateEntry);
+  const toggleUnlock = useEntries((s) => s.toggleUnlock);
 
   // Self-contained safety check: even if a parent forgets to gate this,
   // the component itself refuses to render for the owner's own seat.
   if (!canToggleUnlock(entry, activeSeat)) return null;
 
-  const toggleUnlock = useEntries((s) => s.toggleUnlock);
-  // ...
   const handleToggle = () => {
     toggleUnlock(entry.id);
   };

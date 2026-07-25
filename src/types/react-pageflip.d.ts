@@ -13,9 +13,18 @@ declare module "react-pageflip" {
     style?: React.CSSProperties;
     showCover?: boolean;
     children?: ReactNode;
+    // react-pageflip ships no official types and accepts many more
+    // passthrough props than are worth enumerating by hand here.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [key: string]: any;
   }
+  interface PageFlipController {
+    getCurrentPageIndex(): number;
+    flip(page: number): void;
+    flipNext(): void;
+    flipPrev(): void;
+  }
   export default class HTMLFlipBook extends Component<FlipBookProps> {
-    pageFlip(): any;
+    pageFlip(): PageFlipController;
   }
 }

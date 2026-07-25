@@ -20,7 +20,7 @@ export default function DiaryBook() {
   const sessionSeat = useSeatStore((s) => s.sessionSeat);
   const setCurrentEntryId = useViewStore((s) => s.setCurrentEntryId);
   const registerCurrentEntryGetter = useViewStore((s) => s.registerCurrentEntryGetter);
-  const bookRef = useRef<any>(null);
+  const bookRef = useRef<HTMLFlipBook>(null);
 
   const sortedEntries = useMemo(
     () =>
@@ -32,8 +32,11 @@ export default function DiaryBook() {
 
   // Kept fresh via a ref (not state) so the getter below always reads the
   // latest list without needing to re-register on every entries change.
+  // Updated in an effect — mutating a ref during render is not allowed.
   const sortedEntriesRef = useRef(sortedEntries);
-  sortedEntriesRef.current = sortedEntries;
+  useEffect(() => {
+    sortedEntriesRef.current = sortedEntries;
+  }, [sortedEntries]);
 
   useEffect(() => {
     return () => setCurrentEntryId(null);

@@ -185,6 +185,12 @@ export default function KeywordSoundBinder({ entryId, editor, onAttach }: Keywor
   const currentEntryId = useViewStore((s) => s.currentEntryId);
   useEffect(() => {
     if (currentEntryId === entryId) return;
+    // Deliberate: this is reacting to an external signal (page navigation),
+    // not deriving state from props/state that could be computed during
+    // render — the setState calls inside stopRecording()/closeMenu() are
+    // the correct place for this cleanup, not an anti-pattern to refactor
+    // away.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isRecording) stopRecording();
     closeMenu();
     // eslint-disable-next-line react-hooks/exhaustive-deps

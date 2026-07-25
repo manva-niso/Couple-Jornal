@@ -15,6 +15,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!entry || entry.accountId !== session.accountId) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
+  // media is deliberately destructured out and discarded — it's a relation,
+  // not a plain column, and must never be writable through this generic
+  // PATCH (media has its own dedicated routes under /api/media).
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { media, ...safeChanges } = changes || {};
 
   // The tag (rendered as the entry's heading) is just a label — the owner

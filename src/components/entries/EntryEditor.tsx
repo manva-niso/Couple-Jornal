@@ -144,7 +144,7 @@ export default function EntryEditor({
     if (editor && editor.getHTML() !== content) {
       editor.commands.setContent(content);
     }
-  }, [entryId, content]);
+  }, [entryId, content, editor]);
 
   useEffect(() => {
     editor?.setEditable(editable);

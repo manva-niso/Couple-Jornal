@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MockEntry } from "@/types";
 import { useSeatStore } from "@/store/useSeatStore";
 import { useEntries } from "@/hooks/useEntries";
 import { useViewStore } from "@/store/useViewStore";
@@ -36,9 +35,13 @@ export default function ScrollCanvas() {
 
   // Ground truth for the actual export/print action — a ref so the
   // registered function always reads the latest value without needing to
-  // re-register (and without risking a stale closure).
+  // re-register (and without risking a stale closure). Updated in an
+  // effect, not during render — React refs must never be mutated in the
+  // render body itself.
   const activeEntryIdRef = useRef<string | null>(null);
-  activeEntryIdRef.current = activeEntry?.id ?? null;
+  useEffect(() => {
+    activeEntryIdRef.current = activeEntry?.id ?? null;
+  }, [activeEntry?.id]);
 
   useEffect(() => {
     registerCurrentEntryGetter(() => activeEntryIdRef.current);
