@@ -91,7 +91,7 @@ body {
   align-items: flex-start;
   justify-content: center;
   flex: 1;
-  padding: clamp(1.25rem, 3vw, 2.5rem) clamp(0.75rem, 3vw, 2rem) 3.5rem;
+  padding: clamp(4.25rem, 6vw, 4.75rem) clamp(0.75rem, 3vw, 2rem) 3.5rem;
   perspective: 1600px;
   /* Warm candlelit dark walnut/umber table backdrop */
   background:
@@ -186,9 +186,10 @@ body {
 .scroll-parchment-body {
   position: relative;
   z-index: 2;
+  isolation: isolate;
   width: calc(100% - 7.5rem);
   margin: 0 auto;
-  padding: clamp(2.25rem, 4.5vw, 3.25rem) clamp(1.5rem, 5.5vw, 4rem) clamp(2.25rem, 4.5vw, 3.25rem);
+  padding: clamp(2.6rem, 5vw, 3.6rem) clamp(1.5rem, 5.5vw, 4rem) clamp(2.8rem, 5.2vw, 3.75rem);
   background-color: #e6c284;
   background-image:
     /* Warm candlelit center & antique sepia aged border vignette */
@@ -238,11 +239,11 @@ body {
   pointer-events: none;
   background:
     /* Top curl-under shadow */
-    linear-gradient(180deg, rgb(36 16 4 / 72%) 0%, rgb(68 32 8 / 32%) 1.8rem, transparent 4.5rem),
+    linear-gradient(180deg, rgb(36 16 4 / 58%) 0%, rgb(68 32 8 / 22%) 1.35rem, transparent 3rem),
     /* Bottom curl-under shadow */
-    linear-gradient(0deg, rgb(36 16 4 / 72%) 0%, rgb(68 32 8 / 32%) 1.8rem, transparent 4.5rem),
+    linear-gradient(0deg, rgb(36 16 4 / 58%) 0%, rgb(68 32 8 / 22%) 1.35rem, transparent 3rem),
     /* Side weathered edge vignette */
-    linear-gradient(90deg, rgb(85 40 10 / 28%) 0%, transparent 9%, transparent 91%, rgb(85 40 10 / 28%) 100%);
+    linear-gradient(90deg, rgb(85 40 10 / 24%) 0%, transparent 9%, transparent 91%, rgb(85 40 10 / 24%) 100%);
 }
 
 /* Overall scroll drop shadow */
@@ -350,6 +351,27 @@ body {
     0.55rem 0.3rem 0 -0.1rem #f2e8cf,
     0.75rem 0.45rem 0 -0.15rem #dfd0b0;
   color: #f3dfb4;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.diary-hard-cover:hover {
+  transform: translateY(-2px);
+}
+
+/* Subtle hairline scrollbar inside diary pages */
+.diary-scroll-area {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(120 91 73 / 28%) transparent;
+}
+.diary-scroll-area::-webkit-scrollbar {
+  width: 4px;
+}
+.diary-scroll-area::-webkit-scrollbar-thumb {
+  background: rgb(120 91 73 / 28%);
+  border-radius: 999px;
+}
+.diary-scroll-area::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .diary-hard-cover-frame {
@@ -559,6 +581,37 @@ body {
   font-family: var(--font-body), Georgia, serif;
   font-size: 1.05rem;
   line-height: 1.75;
+  color: #241206;
+}
+
+.prose p {
+  margin: 0.3em 0;
+  color: #241206;
+}
+
+.prose strong {
+  font-weight: 700;
+  color: #1c0d03;
+}
+
+.prose blockquote {
+  margin: 0.55em 0;
+  border-left: 2px solid rgb(99 51 18 / 42%);
+  padding-left: 0.9rem;
+  font-style: italic;
+  color: #3d2412;
+}
+
+.prose ul {
+  margin: 0.45em 0;
+  padding-left: 1.35rem;
+  list-style-type: disc;
+}
+
+.prose ol {
+  margin: 0.45em 0;
+  padding-left: 1.35rem;
+  list-style-type: decimal;
 }
 
 
@@ -568,7 +621,7 @@ body {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #5d2c11;
+  color: #4a210c;
   background: none;
   border: none;
   cursor: pointer;
@@ -583,7 +636,7 @@ body {
 }
 
 .scroll-entry-nav button:disabled {
-  opacity: 0.3;
+  opacity: 0.45;
   cursor: default;
 }
 
@@ -679,7 +732,7 @@ body {
 }
 
 @media (max-width: 720px) {
-  .scroll-stage { padding: 1rem 0.75rem 3.5rem; overflow-x: clip; }
+  .scroll-stage { padding: 4.5rem 0.75rem 3.5rem; overflow-x: clip; }
   .scroll-parchment-roll { height: 2.5rem; }
   .scroll-parchment-body { width: calc(100% - 4.25rem); padding: 1.85rem 1.15rem 2.15rem; }
   .diary-book { min-height: 76vh; }

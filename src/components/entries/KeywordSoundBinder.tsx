@@ -7,7 +7,9 @@ import { motion } from "framer-motion";
 import type { MockMediaAttachment } from "@/types";
 import { useViewStore } from "@/store/useViewStore";
 import { useSeatStore } from "@/store/useSeatStore";
+import { toast } from "@/store/useToastStore";
 import { getMediaPlayUrl } from "@/lib/format";
+import { CloseIcon, MicIcon } from "@/components/ui/Icons";
 
 interface KeywordSoundBinderProps {
   entryId: string;
@@ -257,10 +259,11 @@ export default function KeywordSoundBinder({
       // Persist the updated HTML containing the new <span data-audio-id="..."> mark.
       await onAutoSaveHtml(editor.getHTML());
 
+      toast.success("Audio attached.");
       closeMenu();
     } catch (error) {
       console.error("Keyword upload error:", error);
-      alert("Failed to upload keyword sound.");
+      toast.error("Failed to upload keyword sound.");
     } finally {
       isUploadingRef.current = false;
       isPickingFileRef.current = false;
@@ -324,7 +327,7 @@ export default function KeywordSoundBinder({
       }, 1000);
     } catch (error) {
       console.error("Microphone access error:", error);
-      alert("Couldn't access the microphone. Check your browser's permission settings.");
+      toast.error("Couldn't access the microphone. Check browser permissions.");
     }
   };
 
@@ -406,33 +409,38 @@ export default function KeywordSoundBinder({
               <button
                 type="button"
                 onClick={startRecording}
-                className="rounded bg-[#5b3a4f] px-2 py-1 font-medium text-[#f0e6d2] hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-1 rounded bg-[#5b3a4f] px-2 py-1 font-medium text-[#f0e6d2] hover:opacity-90 transition-opacity"
               >
-                🎙 Record
+                <MicIcon className="h-3 w-3" />
+                <span>Record</span>
               </button>
-              <label
+              <button
+                type="button"
                 onClick={() => {
                   isPickingFileRef.current = true;
+                  fileInputRef.current?.click();
                 }}
                 className="cursor-pointer rounded bg-[#f0e6d2] px-2 py-1 font-medium text-[#3d2f1f] hover:bg-[#e0d6c2] transition-colors"
               >
                 Choose file
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="audio/*"
-                  onChange={handleFilePicked}
-                  disabled={isUploading}
-                  className="sr-only"
-                />
-              </label>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*"
+                onChange={handleFilePicked}
+                disabled={isUploading}
+                className="sr-only"
+                aria-hidden="true"
+                tabIndex={-1}
+              />
               <button
                 type="button"
                 onClick={closeMenu}
                 aria-label="Close audio menu"
                 className="ml-0.5 text-[#f0e6d2]/60 hover:text-[#f0e6d2]"
               >
-                ×
+                <CloseIcon className="h-3.5 w-3.5" />
               </button>
             </>
           )}

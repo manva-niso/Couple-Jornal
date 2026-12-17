@@ -23,6 +23,7 @@ declare module "react-pageflip" {
     flip(page: number): void;
     flipNext(): void;
     flipPrev(): void;
+    turnToPage(page: number): void;
   }
   export default class HTMLFlipBook extends Component<FlipBookProps> {
     pageFlip(): PageFlipController;

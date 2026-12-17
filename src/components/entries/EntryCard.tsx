@@ -12,32 +12,11 @@ import EditWindowBadge from "@/components/entries/EditWindowBadge";
 import UnlockToggle from "@/components/entries/UnlockToggle";
 import SoundDots from "@/components/entries/SoundDots";
 import EntryTags from "@/components/entries/EntryTags";
+import { LockIcon, TrashIcon } from "@/components/ui/Icons";
 
 interface EntryCardProps {
   entry: MockEntry;
   variant?: "scroll" | "diary";
-}
-
-function LockIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-      <rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
-function TrashIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-      <path
-        d="M4 7h16M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3m2 0v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7h12z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 export default function EntryCard({
@@ -54,6 +33,7 @@ export default function EntryCard({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isEditingTag, setIsEditingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState(entry.tag ?? "");
+  const [isWriting, setIsWriting] = useState(false);
 
   const handleTagCommit = () => {
     setIsEditingTag(false);
@@ -110,10 +90,14 @@ export default function EntryCard({
     >
       {variant !== "diary" && (
         <>
-          <div className="flex items-center justify-between gap-4 border-b border-[#3d2f1f]/10 pb-2 text-sm text-[#8a7a63]">
+          <div
+            className={`flex items-center justify-between gap-4 border-b border-[#3d2f1f]/15 pb-2 text-xs text-[#5c3e24] transition-opacity duration-200 ${
+              isWriting ? "opacity-75 hover:opacity-100" : ""
+            }`}
+          >
             <span>{formattedDate}</span>
             <div className="flex items-center gap-2">
-              <span className="rounded-full bg-[#e8ddc7] px-2.5 py-0.5 text-xs text-[#3d2f1f]">
+              <span className="rounded-full bg-[#3d2f1f]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#3d2f1f]">
                 {ownerLabel}
               </span>
               <SoundDots
@@ -167,17 +151,19 @@ export default function EntryCard({
                   setTagDraft("");
                   setIsEditingTag(true);
                 }}
-                className="diary-display w-full text-center text-3xl italic leading-none text-[#a3907c] outline-none md:text-4xl"
+                className="diary-display w-full text-center text-3xl italic leading-none text-[#5e4228] outline-none md:text-4xl"
               >
                 Untitled
               </button>
             ) : (
-              <p className="diary-display text-center text-3xl italic leading-none text-[#a3907c] md:text-4xl">
+              <p className="diary-display text-center text-3xl italic leading-none text-[#5e4228] md:text-4xl">
                 Untitled
               </p>
             )}
           </div>
-          <EntryTags tags={entry.tags ?? []} editable={isOwner} onChange={handleTagsChange} />
+          <div className={`transition-opacity duration-200 ${isWriting ? "opacity-75 hover:opacity-100" : ""}`}>
+            <EntryTags tags={entry.tags ?? []} editable={isOwner} onChange={handleTagsChange} />
+          </div>
         </>
       )}
 
@@ -186,38 +172,45 @@ export default function EntryCard({
         entryId={entry.id}
         content={entry.content}
         editable={editable}
+        autosave={Boolean(entry.lastSavedAt)}
         minHeightClass={variant === "diary" ? "min-h-[9rem]" : "min-h-[14rem]"}
         onSave={handleSave}
         onMediaAttach={(attachment) => attachMediaLocal(entry.id, attachment)}
         onMediaRemove={(attachmentId) => removeMediaLocal(entry.id, attachmentId)}
+        onFocusChange={setIsWriting}
       />
 
-      {!entry.lastSavedAt && (
-        <span className="text-xs italic text-[#b08a5a]">Draft — not saved yet</span>
+      {!entry.lastSavedAt && !isWriting && (
+        <span className="text-[11px] italic text-[#5e3916]">Draft — 15m timer starts when you save</span>
       )}
 
-      <div className="flex items-center justify-between gap-2 pt-1">
+      <div
+        className={`flex items-center justify-between gap-2 pt-1 transition-opacity duration-200 ${
+          isWriting ? "opacity-75 hover:opacity-100" : ""
+        }`}
+      >
         <div>
           {isOwner && windowOpen && <EditWindowBadge lastSavedAt={entry.lastSavedAt} />}
           {isOwner && entry.lastSavedAt && !windowOpen && !entry.unlockedForOwnerEdit && (
-            <span className="inline-flex items-center gap-1 text-xs text-[#8a7a63]">
-              <LockIcon /> Editing window closed
+            <span className="inline-flex items-center gap-1 text-xs text-[#5c3e24]">
+              <LockIcon className="h-3.5 w-3.5" /> Editing window closed
             </span>
           )}
         </div>
         <div className="flex items-center gap-2">
-          {/* Allow entry owner to delete regardless of edit window state */}
           {isOwner && (
             <button
+              type="button"
               onClick={handleDelete}
               onBlur={() => setConfirmingDelete(false)}
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors ${
                 confirmingDelete
-                  ? "bg-red-600 text-white"
-                  : "text-[#8a7a63] hover:bg-red-50 hover:text-red-600"
+                  ? "bg-red-700 text-white"
+                  : "text-[#5c3e24] hover:bg-red-900/10 hover:text-red-700"
               }`}
             >
-              <TrashIcon /> {confirmingDelete ? "Confirm delete?" : "Delete"}
+              <TrashIcon className="h-3.5 w-3.5" />
+              <span>{confirmingDelete ? "Confirm?" : "Delete"}</span>
             </button>
           )}
           <UnlockToggle

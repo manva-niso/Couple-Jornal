@@ -138,7 +138,7 @@ export default function DiaryPage({
       </div>
 
       {/* Scrollable writing surface */}
-      <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+      <div className="diary-scroll-area mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
         <EntryCard key={entry.id} entry={entry} variant="diary" />
       </div>
 

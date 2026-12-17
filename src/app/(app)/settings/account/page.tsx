@@ -164,10 +164,10 @@ export default function AccountSettingsPage() {
   }, [fetchAccount, loaded]);
 
   return (
-    <div className="flex flex-col gap-5 pb-12">
+    <div className="flex flex-col gap-5 pb-4">
       <div>
-        <h1 className="mb-1 text-2xl font-semibold text-[#3d2f1f]">Account</h1>
-        <p className="text-sm text-[#8a7a63]">
+        <h1 className="diary-display text-3xl italic text-[#3d2f1f]">Account</h1>
+        <p className="text-xs text-[#7a6045]">
           Manage your shared login, export backups, and each seat&apos;s name and PIN.
         </p>
       </div>

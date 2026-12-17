@@ -3,6 +3,8 @@
 import { MarkViewContent, MarkViewProps } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
 import { useSeatStore } from '@/store/useSeatStore';
+import { toast } from '@/store/useToastStore';
+import { CheckIcon, CloseIcon } from '@/components/ui/Icons';
 
 // Single global audio instance to prevent HTML5 audio pool exhaustion
 let sharedAudioPlayer: HTMLAudioElement | null = null;
@@ -16,6 +18,7 @@ function notifyPlaybackChange() {
 export default function AudioKeywordMarkView(props: MarkViewProps) {
   const audioId = props.mark.attrs.audioId;
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [canEdit, setCanEdit] = useState(() => props.editor.isEditable);
   const containerRef = useRef<HTMLSpanElement>(null);
@@ -41,6 +44,12 @@ export default function AudioKeywordMarkView(props: MarkViewProps) {
       playbackListeners.delete(syncPlaying);
     };
   }, [audioId]);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = window.setTimeout(() => setConfirming(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [confirming]);
 
   const handlePlay = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -78,15 +87,13 @@ export default function AudioKeywordMarkView(props: MarkViewProps) {
       });
   };
 
-  const handleDelete = async (e: React.MouseEvent) => {
+  const executeDelete = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (isDeleting || !props.editor.isEditable) return;
 
-    const confirmDelete = window.confirm('Remove audio attachment?');
-    if (!confirmDelete) return;
-
     setIsDeleting(true);
+    setConfirming(false);
     try {
       if (activeAudioId === audioId && sharedAudioPlayer) {
         sharedAudioPlayer.pause();
@@ -122,10 +129,11 @@ export default function AudioKeywordMarkView(props: MarkViewProps) {
           detail: { audioId, html: props.editor.getHTML() },
         })
       );
+      toast.success('Audio attachment removed.');
     } catch (err) {
       console.error('Failed to delete media', err);
       setIsDeleting(false);
-      alert('Failed to delete audio.');
+      toast.error('Failed to delete audio.');
     }
   };
 
@@ -141,18 +149,52 @@ export default function AudioKeywordMarkView(props: MarkViewProps) {
       >
         <MarkViewContent />
       </span>
-      {canEdit && (
+      {canEdit && !confirming && (
         <button
           type="button"
-          onClick={handleDelete}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setConfirming(true);
+          }}
           disabled={isDeleting}
           title="Remove audio"
+          aria-label="Remove audio"
           contentEditable={false}
-          className="ml-0.5 text-[9px] text-red-500/70 hover:text-red-600 transition-colors cursor-pointer select-none"
-          style={{ verticalAlign: 'sub', transform: 'translateY(1px)' }}
+          className="ml-0.5 inline-flex items-center text-[#8a4b4b] opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 hover:text-red-700 cursor-pointer select-none"
+          style={{ verticalAlign: 'middle' }}
         >
-          {isDeleting ? '...' : '❌'}
+          <CloseIcon className="h-2.5 w-2.5" />
         </button>
+      )}
+      {canEdit && confirming && (
+        <span
+          contentEditable={false}
+          className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#3d2f1f] px-1.5 py-0.5 text-[10px] text-[#f0e6d2] shadow-sm select-none"
+        >
+          <button
+            type="button"
+            onClick={executeDelete}
+            title="Confirm remove audio"
+            aria-label="Confirm remove audio"
+            className="text-emerald-300 hover:text-emerald-200 cursor-pointer"
+          >
+            <CheckIcon className="h-2.5 w-2.5" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setConfirming(false);
+            }}
+            title="Cancel remove audio"
+            aria-label="Cancel remove audio"
+            className="text-[#f0e6d2]/70 hover:text-white cursor-pointer"
+          >
+            <CloseIcon className="h-2.5 w-2.5" />
+          </button>
+        </span>
       )}
     </span>
   );

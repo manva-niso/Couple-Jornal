@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import HTMLFlipBook from "react-pageflip";
 import { useEntries } from "@/hooks/useEntries";
 import { useSeatStore } from "@/store/useSeatStore";
 import { useViewStore } from "@/store/useViewStore";
 import { useThemeStore } from "@/store/useThemeStore";
 import { toDateKey } from "@/lib/format";
+import { playPaperRustle } from "@/lib/sfx";
 import type { MockEntry, Seat } from "@/types";
 import DiaryCoverPage from "@/components/diary/DiaryCoverPage";
 import DiaryIndexPage from "@/components/diary/DiaryIndexPage";
@@ -17,10 +19,12 @@ const INDEX_PAGE = 1;
 const FIRST_ENTRY_PAGE = 2;
 
 function DiaryBookInner({
-  viewedSeat,
+  bookKey,
+  initialPage,
   sortedEntries,
 }: {
-  viewedSeat: Seat;
+  bookKey: string;
+  initialPage: number;
   sortedEntries: MockEntry[];
 }) {
   const setCurrentEntryId = useViewStore((s) => s.setCurrentEntryId);
@@ -30,7 +34,7 @@ function DiaryBookInner({
   const setLastViewedEntryId = useThemeStore((s) => s.setLastViewedEntryId);
   const bookRef = useRef<HTMLFlipBook>(null);
 
-  const [currentPageIndex, setCurrentPageIndex] = useState(COVER_PAGE);
+  const [currentPageIndex, setCurrentPageIndex] = useState(initialPage);
 
   const sortedEntriesRef = useRef(sortedEntries);
   useEffect(() => {
@@ -38,8 +42,10 @@ function DiaryBookInner({
   }, [sortedEntries]);
 
   useEffect(() => {
+    const entry = sortedEntries[initialPage - FIRST_ENTRY_PAGE];
+    setCurrentEntryId(entry?.id ?? null);
     return () => setCurrentEntryId(null);
-  }, [setCurrentEntryId]);
+  }, [initialPage, sortedEntries, setCurrentEntryId]);
 
   useEffect(() => {
     registerCurrentEntryGetter(() => {
@@ -50,17 +56,36 @@ function DiaryBookInner({
     return () => registerCurrentEntryGetter(() => null);
   }, [registerCurrentEntryGetter]);
 
-  // Flip straight to a newly created entry requested from the desk toolbar.
+  const handledRequestRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!requestedEntryId) return;
+    if (!requestedEntryId) {
+      handledRequestRef.current = null;
+      return;
+    }
     const idx = sortedEntries.findIndex((e) => e.id === requestedEntryId);
     if (idx < 0) return;
-    const timer = window.setTimeout(() => {
-      bookRef.current?.pageFlip()?.flip(FIRST_ENTRY_PAGE + idx);
-      setRequestedEntryId(null);
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [requestedEntryId, sortedEntries, setRequestedEntryId]);
+
+    const targetPage = FIRST_ENTRY_PAGE + idx;
+    if (handledRequestRef.current !== requestedEntryId) {
+      handledRequestRef.current = requestedEntryId;
+      window.requestAnimationFrame(() => {
+        const pf = bookRef.current?.pageFlip();
+        if (pf) {
+          pf.turnToPage(targetPage);
+          setCurrentEntryId(requestedEntryId);
+          setLastViewedEntryId(requestedEntryId);
+        }
+      });
+    }
+    setRequestedEntryId(null);
+  }, [
+    requestedEntryId,
+    sortedEntries,
+    setRequestedEntryId,
+    setCurrentEntryId,
+    setLastViewedEntryId,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -90,6 +115,7 @@ function DiaryBookInner({
   };
 
   const handleFlip = (e: { data: number }) => {
+    playPaperRustle(0.18, 0.035);
     setCurrentPageIndex(e.data);
     const entry = sortedEntries[e.data - FIRST_ENTRY_PAGE];
     const nextId = entry?.id ?? null;
@@ -105,8 +131,9 @@ function DiaryBookInner({
 
   return (
     <HTMLFlipBook
-      key={viewedSeat}
+      key={bookKey}
       ref={bookRef}
+      startPage={initialPage}
       onFlip={handleFlip}
       width={440}
       height={580}
@@ -159,6 +186,49 @@ function DiaryBookInner({
   );
 }
 
+function DiaryBookForSeat({
+  viewedSeat,
+  sortedEntries,
+}: {
+  viewedSeat: Seat;
+  sortedEntries: MockEntry[];
+}) {
+  const requestedEntryId = useViewStore((s) => s.requestedEntryId);
+  const entryIdsKey = sortedEntries.map((e) => e.id).join(",");
+  const [prevIdsKey, setPrevIdsKey] = useState(entryIdsKey);
+  const [targetPage, setTargetPage] = useState(() => {
+    if (requestedEntryId) {
+      const idx = sortedEntries.findIndex((e) => e.id === requestedEntryId);
+      if (idx >= 0) return FIRST_ENTRY_PAGE + idx;
+    }
+    return COVER_PAGE;
+  });
+
+  if (prevIdsKey !== entryIdsKey) {
+    let nextPage = INDEX_PAGE;
+    if (requestedEntryId) {
+      const idx = sortedEntries.findIndex((e) => e.id === requestedEntryId);
+      if (idx >= 0) nextPage = FIRST_ENTRY_PAGE + idx;
+    }
+    setPrevIdsKey(entryIdsKey);
+    setTargetPage(nextPage);
+  }
+
+  // Remount HTMLFlipBook whenever the list of entry IDs changes (add/delete)
+  // because PageFlip reparents child DOM nodes internally and would otherwise
+  // cause React insertBefore NotFoundError when inserting or removing pages.
+  const bookKey = `${viewedSeat}:${entryIdsKey}`;
+
+  return (
+    <DiaryBookInner
+      key={bookKey}
+      bookKey={bookKey}
+      initialPage={targetPage}
+      sortedEntries={sortedEntries}
+    />
+  );
+}
+
 export default function DiaryBook() {
   const entries = useEntries((s) => s.entries);
   const loading = useEntries((s) => s.loading);
@@ -174,7 +244,7 @@ export default function DiaryBook() {
 
   if (loading && entries.length === 0) {
     return (
-      <div className="diary-stage flex items-center justify-center p-5 md:p-10">
+      <div className="diary-stage flex items-center justify-center p-5 pt-16 md:p-10 md:pt-16">
         <div className="diary-book flex items-center justify-center">
           <p className="font-serif text-sm italic text-[#f0e6d2]/80 animate-pulse">
             Opening diary…
@@ -185,8 +255,23 @@ export default function DiaryBook() {
   }
 
   return (
-    <div className="diary-stage flex items-center justify-center overflow-x-clip p-4 md:p-8">
-      <DiaryBookInner key={viewedSeat} viewedSeat={viewedSeat} sortedEntries={sortedEntries} />
+    <div className="diary-stage flex items-center justify-center overflow-x-clip p-4 pt-16 md:p-8 md:pt-16">
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={viewedSeat}
+          initial={{ opacity: 0, scale: 0.985 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.985 }}
+          transition={{ duration: 0.22, ease: "easeOut" }}
+          className="flex w-full justify-center"
+        >
+          <DiaryBookForSeat
+            key={viewedSeat}
+            viewedSeat={viewedSeat}
+            sortedEntries={sortedEntries}
+          />
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Howl } from "howler";
 import type { MockMediaAttachment } from "@/types";
 import { useSeatStore } from "@/store/useSeatStore";
+import { toast } from "@/store/useToastStore";
 import { getMediaPlayUrl } from "@/lib/format";
+import { CloseIcon, PlusIcon } from "@/components/ui/Icons";
 
 // A warm, varied palette so each attached sound is visually distinct at a
 // glance, cycling by position rather than every dot being the same color.
@@ -76,9 +78,9 @@ function SoundDot({ media, color, editable, onRemove }: SoundDotProps) {
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${media.label ?? "sound"}`}
-          className="absolute -bottom-1.5 -right-1.5 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#faf6ec] text-[7px] leading-none text-[#8a7a63] opacity-0 shadow-sm transition-opacity hover:text-[#3d2f1f] group-hover:opacity-100"
+          className="absolute -bottom-1.5 -right-1.5 flex h-3 w-3 items-center justify-center rounded-full bg-[#faf6ec] text-[#8a7a63] opacity-0 shadow-sm transition-opacity hover:text-[#3d2f1f] group-hover:opacity-100"
         >
-          ×
+          <CloseIcon className="h-2 w-2" />
         </button>
       )}
     </div>
@@ -120,9 +122,10 @@ export default function SoundDots({ entryId, media, editable, onAttach, onRemove
         type: "SOUND",
         label: file.name,
       });
+      toast.success("Audio attached.");
     } catch (error) {
       console.error("Upload error:", error);
-      alert("Failed to upload sound.");
+      toast.error("Failed to upload sound.");
     } finally {
       setIsUploading(false);
       event.target.value = "";
@@ -151,7 +154,7 @@ export default function SoundDots({ entryId, media, editable, onAttach, onRemove
             isUploading ? "cursor-wait opacity-50" : "cursor-pointer hover:scale-110"
           }`}
         >
-          <span className="pointer-events-none select-none text-[11px] font-semibold leading-none">+</span>
+          <PlusIcon className="pointer-events-none h-2.5 w-2.5" />
           <input
             type="file"
             accept="audio/*"

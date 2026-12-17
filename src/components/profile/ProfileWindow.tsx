@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useSeatStore } from "@/store/useSeatStore";
 import { useAccountStore } from "@/store/useAccountStore";
+import { useSoundPrefStore } from "@/store/useSoundPrefStore";
 import { useEntries } from "@/hooks/useEntries";
 import { getSeatLabel } from "@/lib/format";
+import { VolumeIcon } from "@/components/ui/Icons";
 
 export default function ProfileWindow() {
   const router = useRouter();
@@ -16,6 +18,8 @@ export default function ProfileWindow() {
   const viewedSeat = useSeatStore((s) => s.viewedSeat);
   const sessionSeat = useSeatStore((s) => s.sessionSeat);
   const seatNames = useAccountStore((s) => s.seatNames);
+  const sfxEnabled = useSoundPrefStore((s) => s.sfxEnabled);
+  const toggleSfx = useSoundPrefStore((s) => s.toggleSfx);
   const entries = useEntries((s) => s.entries);
 
   useEffect(() => {
@@ -106,6 +110,14 @@ export default function ProfileWindow() {
               >
                 Permissions &amp; Rules
               </Link>
+              <button
+                type="button"
+                onClick={toggleSfx}
+                className="flex w-full items-center justify-center gap-1.5 rounded-md bg-[#5b3a4f]/10 py-1.5 text-xs font-semibold transition-colors hover:bg-[#5b3a4f]/20"
+              >
+                <VolumeIcon muted={!sfxEnabled} className="h-3.5 w-3.5" />
+                <span>Paper Sounds: {sfxEnabled ? "On" : "Off"}</span>
+              </button>
               <button
                 type="button"
                 onClick={handleLogout}

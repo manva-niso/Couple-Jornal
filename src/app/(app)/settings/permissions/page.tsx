@@ -2,15 +2,15 @@ import React from "react";
 
 export default function PermissionsSettingsPage() {
   return (
-    <div className="flex max-w-2xl flex-col gap-8 pb-12">
+    <div className="flex flex-col gap-6 pb-4">
       <div>
-        <h1 className="text-2xl font-semibold text-[#3d2f1f]">Permissions & Rules</h1>
-        <p className="mt-1 text-sm text-[#3d2f1f]/70">
-          Understanding how seats, editing, and locking work across the journal.
+        <h1 className="diary-display text-3xl italic text-[#3d2f1f]">Permissions &amp; Rules</h1>
+        <p className="mt-1 text-xs text-[#7a6045]">
+          How seats, editing windows, and partner unlocking work across the journal.
         </p>
       </div>
 
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#3d2f1f]/10 bg-white p-6 shadow-sm">
+      <section className="flex flex-col gap-3 rounded-xl border border-[#3d2f1f]/15 bg-[#fcf6e8]/80 p-5 shadow-sm">
         <h2 className="text-lg font-medium text-[#3d2f1f]">The 15-Minute Edit Window</h2>
         <p className="text-sm leading-relaxed text-[#3d2f1f]/80">
           When an entry is created, it remains unlocked and editable by its author for exactly <strong>15 minutes</strong> after the last save. Every time you save the entry, the 15-minute countdown resets.
@@ -20,7 +20,7 @@ export default function PermissionsSettingsPage() {
         </p>
       </section>
 
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#3d2f1f]/10 bg-white p-6 shadow-sm">
+      <section className="flex flex-col gap-3 rounded-xl border border-[#3d2f1f]/15 bg-[#fcf6e8]/80 p-5 shadow-sm">
         <h2 className="text-lg font-medium text-[#3d2f1f]">Seat Roles & Unlocking</h2>
         <p className="text-sm leading-relaxed text-[#3d2f1f]/80">
           The journal consists of two seats (Seat 1 and Seat 2). The seat you occupy is determined securely by the PIN you enter at login.

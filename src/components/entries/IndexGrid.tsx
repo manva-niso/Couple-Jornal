@@ -41,6 +41,7 @@ export default function IndexGrid({ entries, activeId, onSelect }: IndexGridProp
           return (
             <motion.button
               key={entry.id}
+              layout
               type="button"
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}

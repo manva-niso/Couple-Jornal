@@ -2,10 +2,11 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import type { MockMediaAttachment } from "@/types";
 import { stripHtml } from "@/lib/format";
+import { playSoftInkSave } from "@/lib/sfx";
 import KeywordSoundBinder from "@/components/entries/KeywordSoundBinder";
 import { AudioKeywordExtension } from "./AudioKeywordExtension";
 
@@ -13,32 +14,78 @@ interface EntryEditorProps {
   entryId: string;
   content: string; // HTML string
   editable: boolean;
+  autosave?: boolean;
   minHeightClass?: string;
   onSave: (html: string) => Promise<void> | void;
   onMediaAttach: (attachment: MockMediaAttachment) => void;
   onMediaRemove: (attachmentId: string) => void;
+  onFocusChange?: (focused: boolean) => void;
 }
+
+const normalizeHtml = (html: string) => (html === "<p></p>" ? "" : html);
 
 export default function EntryEditor({
   entryId,
   content,
   editable,
+  autosave = true,
   minHeightClass = "min-h-[11rem]",
   onSave,
   onMediaAttach,
   onMediaRemove,
+  onFocusChange,
 }: EntryEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef(content);
+  const autosaveTimerRef = useRef<number | null>(null);
+  const onSaveRef = useRef(onSave);
+  const autosaveEnabledRef = useRef(autosave);
+  const savingRef = useRef(false);
+
   useEffect(() => {
     contentRef.current = content;
   }, [content]);
+
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
+
+  useEffect(() => {
+    autosaveEnabledRef.current = autosave;
+    if (!autosave && autosaveTimerRef.current) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+  }, [autosave]);
+
   const [isDirty, setIsDirty] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<"idle" | "saving" | "saved">("idle");
   const [wordCount, setWordCount] = useState(() => {
     const plain = stripHtml(content);
     return plain ? plain.split(/\s+/).length : 0;
   });
+
+  const performSave = useCallback(async (html: string, withChime = true) => {
+    if (savingRef.current) return;
+    if (autosaveTimerRef.current) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    savingRef.current = true;
+    setSaveFeedback("saving");
+    try {
+      await onSaveRef.current(html);
+      setIsDirty(false);
+      setSaveFeedback("saved");
+      if (withChime) playSoftInkSave();
+      window.setTimeout(() => setSaveFeedback("idle"), 1600);
+    } catch {
+      setSaveFeedback("idle");
+    } finally {
+      savingRef.current = false;
+    }
+  }, []);
 
   const editor = useEditor({
     extensions: [
@@ -58,20 +105,47 @@ export default function EntryEditor({
     editable,
     editorProps: {
       attributes: {
-        class: `prose prose-sm max-w-none focus:outline-none whitespace-pre-wrap leading-relaxed text-[#3d2f1f] ${minHeightClass} cursor-text`,
+        class: `prose prose-sm max-w-none focus:outline-none whitespace-pre-wrap leading-relaxed text-[#241206] ${minHeightClass} cursor-text`,
       },
+    },
+    onFocus: () => {
+      setIsFocused(true);
+      onFocusChange?.(true);
+    },
+    onBlur: () => {
+      window.setTimeout(() => {
+        if (containerRef.current?.contains(document.activeElement)) return;
+        setIsFocused(false);
+        onFocusChange?.(false);
+      }, 60);
     },
     onUpdate: ({ editor: ed }) => {
       const html = ed.getHTML();
-      setIsDirty(html !== contentRef.current);
+      const dirty = normalizeHtml(html) !== normalizeHtml(contentRef.current);
+      setIsDirty(dirty);
       const plain = stripHtml(html);
       setWordCount(plain ? plain.split(/\s+/).length : 0);
+
+      if (autosaveTimerRef.current) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      if (dirty && ed.isEditable && autosaveEnabledRef.current) {
+        autosaveTimerRef.current = window.setTimeout(() => {
+          performSave(ed.getHTML(), false);
+        }, 1500);
+      }
     },
     immediatelyRender: false,
   });
 
-  // Block native pointer events from ever bubbling to react-pageflip while
-  // clicking, selecting text, or typing anywhere inside the writing field.
+  useEffect(() => {
+    return () => {
+      if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
+    };
+  }, []);
+
+  // Block native pointer events from bubbling to react-pageflip while writing.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -84,8 +158,8 @@ export default function EntryEditor({
   }, [editor]);
 
   useEffect(() => {
-    if (editor && editor.getHTML() !== content) {
-      editor.commands.setContent(content);
+    if (editor && normalizeHtml(editor.getHTML()) !== normalizeHtml(content)) {
+      editor.commands.setContent(content, { emitUpdate: false });
     }
   }, [entryId, content, editor]);
 
@@ -95,13 +169,13 @@ export default function EntryEditor({
     const handleAudioRemoved = (event: Event) => {
       const { audioId, html } = (event as CustomEvent<{ audioId: string; html: string }>).detail;
       onMediaRemove(audioId);
-      onSave(html);
+      performSave(html, false);
     };
     dom.addEventListener("audio-keyword-removed", handleAudioRemoved);
     return () => {
       dom.removeEventListener("audio-keyword-removed", handleAudioRemoved);
     };
-  }, [editor, onMediaRemove, onSave]);
+  }, [editor, onMediaRemove, performSave]);
 
   useEffect(() => {
     if (!editor) return;
@@ -110,16 +184,8 @@ export default function EntryEditor({
   }, [editor, editable]);
 
   const handleSaveClick = async () => {
-    if (!editor || saveFeedback === "saving") return;
-    setSaveFeedback("saving");
-    try {
-      await onSave(editor.getHTML());
-      setIsDirty(false);
-      setSaveFeedback("saved");
-      window.setTimeout(() => setSaveFeedback("idle"), 1800);
-    } catch {
-      setSaveFeedback("idle");
-    }
+    if (!editor) return;
+    await performSave(editor.getHTML(), true);
   };
 
   if (!editor) return null;
@@ -173,42 +239,57 @@ export default function EntryEditor({
         }
       }}
     >
-      {editable && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3d2f1f]/10 pb-1.5">
-          <div className="flex flex-wrap items-center gap-1">
-            {toolbarButtons.map((btn) => (
-              <button
-                key={btn.title}
-                type="button"
-                title={btn.title}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={btn.action}
-                className={`rounded px-2 py-0.5 text-xs transition-colors ${btn.className} ${
-                  btn.active
-                    ? "bg-[#3d2f1f] text-[#f0e6d2]"
-                    : "text-[#6b523d] hover:bg-[#3d2f1f]/10"
-                }`}
-              >
-                {btn.label}
-              </button>
-            ))}
-          </div>
-          <span className="text-[11px] text-[#8a7a63]">
-            {wordCount} {wordCount === 1 ? "word" : "words"}
-          </span>
-        </div>
-      )}
+      {/* Progressive-disclosure formatting bar: visible only while actively focused */}
+      <AnimatePresence initial={false}>
+        {editable && isFocused && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="overflow-hidden"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3d2f1f]/10 pb-1.5">
+              <div className="flex flex-wrap items-center gap-1">
+                {toolbarButtons.map((btn) => (
+                  <button
+                    key={btn.title}
+                    type="button"
+                    title={btn.title}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={btn.action}
+                    className={`rounded px-2 py-0.5 text-xs transition-colors ${btn.className} ${
+                      btn.active
+                        ? "bg-[#3d2f1f] text-[#f0e6d2]"
+                        : "text-[#4f351e] hover:bg-[#3d2f1f]/10"
+                    }`}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] text-[#5c3e24]">
+                {wordCount} {wordCount === 1 ? "word" : "words"}
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
+      {/* Transparent ink-on-paper writing surface (zero web box/fill) */}
       <div
         onClick={() => {
           if (editable && !editor.isFocused) {
             editor.commands.focus("end");
           }
         }}
-        className={`rounded-lg px-2 py-1.5 transition-colors ${
-          editable ? "cursor-text hover:bg-[#3d2f1f]/[0.02] focus-within:bg-white/25" : ""
-        }`}
+        className={editable ? "relative cursor-text py-1" : "relative py-1"}
       >
+        {editable && wordCount === 0 && (
+          <p className="pointer-events-none absolute top-1 left-0 select-none font-serif text-base italic text-[#5c3e24]/55">
+            Write your letter here…
+          </p>
+        )}
         <EditorContent editor={editor} />
       </div>
 
@@ -219,20 +300,19 @@ export default function EntryEditor({
           onAttach={onMediaAttach}
           onRemoveMedia={onMediaRemove}
           onAutoSaveHtml={async (html) => {
-            await onSave(html);
-            setIsDirty(false);
+            await performSave(html, false);
           }}
         />
       )}
 
-      {editable && (
+      {editable && (isDirty || saveFeedback !== "idle") && (
         <div className="flex items-center gap-3 pt-1">
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}
             onClick={handleSaveClick}
             disabled={saveFeedback === "saving"}
-            className="w-fit rounded-full bg-[#3d2f1f] px-4 py-1.5 text-xs font-medium text-[#f0e6d2] shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="w-fit rounded-full bg-[#3d2f1f] px-3.5 py-1 text-xs font-medium text-[#f0e6d2] shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {saveFeedback === "saving"
               ? "Saving…"
@@ -241,7 +321,7 @@ export default function EntryEditor({
               : "Save"}
           </motion.button>
           {isDirty && saveFeedback === "idle" && (
-            <span className="text-[11px] italic text-[#9e6b3b]">Unsaved edits</span>
+            <span className="text-[11px] italic text-[#5c3514]">Unsaved edits</span>
           )}
         </div>
       )}

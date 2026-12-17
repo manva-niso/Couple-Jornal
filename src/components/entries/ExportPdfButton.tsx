@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
 import { Document, Page, Text, View, StyleSheet, pdf } from "@react-pdf/renderer";
 import { useEntries } from "@/hooks/useEntries";
 import { useViewStore } from "@/store/useViewStore";
 import { useAccountStore } from "@/store/useAccountStore";
+import { toast } from "@/store/useToastStore";
 import { formatEntryDate, getSeatLabel, toDateKey, type SeatDisplayNames } from "@/lib/format";
+import { DownloadIcon } from "@/components/ui/Icons";
 import type { MockEntry } from "@/types";
 
 // Tiptap gives us HTML. React-PDF can't render arbitrary HTML, so we reduce
@@ -115,17 +118,25 @@ export default function ExportPdfButton() {
   const entry = entries.find((e) => e.id === currentEntryId);
   const [includeSoundLabels, setIncludeSoundLabels] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, [open]);
 
   const handleExport = async () => {
-    // Re-resolve at the moment of the click, ignoring whatever the reactive
-    // `currentEntryId` happened to be — this is what actually fixes the
-    // wrong-entry export, since it can never drift out of sync with the
-    // page really on screen.
     const id = getCurrentEntryId() ?? currentEntryId;
     const targetEntry = entries.find((e) => e.id === id);
     if (!targetEntry) return;
 
     setExporting(true);
+    setOpen(false);
     try {
       const blob = await pdf(
         <EntryPdfDocument
@@ -142,41 +153,61 @@ export default function ExportPdfButton() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      toast.success("PDF exported.");
+    } catch {
+      toast.error("Failed to export PDF.");
     } finally {
       setExporting(false);
     }
   };
 
   return (
-    <div className="flex items-center gap-2">
-      {entry && (
-        <Link
-          href={`/print/${entry.id}`}
-          className="hidden rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-[#f5e9d6] ring-1 ring-white/15 transition-colors hover:bg-white/20 sm:inline-flex"
-        >
-          Print
-        </Link>
-      )}
+    <div ref={menuRef} className="relative">
       <button
         type="button"
-        onClick={handleExport}
+        onClick={() => setOpen((v) => !v)}
         disabled={!entry || exporting}
-        className="rounded-full bg-[#f3dfb4] px-3 py-1 text-xs font-medium text-[#2c1715] shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-[#f5e9d6] ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {exporting ? "Exporting…" : "Export PDF"}
+        <DownloadIcon className="h-3.5 w-3.5" />
+        <span>{exporting ? "Exporting…" : "Export"}</span>
       </button>
-      <label
-        title="Include attached audio labels in exported PDF"
-        className="hidden cursor-pointer items-center gap-1 text-[11px] text-[#e8d9c0]/80 md:flex"
-      >
-        <input
-          type="checkbox"
-          checked={includeSoundLabels}
-          onChange={(e) => setIncludeSoundLabels(e.target.checked)}
-          className="h-3 w-3 accent-[#f3dfb4]"
-        />
-        <span>Sounds</span>
-      </label>
+
+      <AnimatePresence>
+        {open && entry && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            className="absolute right-0 top-full z-50 mt-2 w-48 rounded-xl bg-[#f7f1e3] p-2 text-xs text-[#3d2f1f] shadow-2xl ring-1 ring-[#3d2f1f]/15"
+          >
+            <button
+              type="button"
+              onClick={handleExport}
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium transition-colors hover:bg-[#3d2f1f]/10"
+            >
+              <span>Download PDF</span>
+            </button>
+            <Link
+              href={`/print/${entry.id}`}
+              onClick={() => setOpen(false)}
+              className="block w-full rounded-lg px-2.5 py-2 font-medium transition-colors hover:bg-[#3d2f1f]/10"
+            >
+              Print View
+            </Link>
+            <label className="mt-1 flex cursor-pointer items-center justify-between border-t border-[#3d2f1f]/10 px-2.5 pt-2 pb-1 text-[11px] text-[#6b523d]">
+              <span>Include sound labels</span>
+              <input
+                type="checkbox"
+                checked={includeSoundLabels}
+                onChange={(e) => setIncludeSoundLabels(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[#5b3a4f]"
+              />
+            </label>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

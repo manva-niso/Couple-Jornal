@@ -8,11 +8,13 @@ import { useAccountStore } from "@/store/useAccountStore";
 import { useSeatStore } from "@/store/useSeatStore";
 import { useThemeStore } from "@/store/useThemeStore";
 import { useViewStore } from "@/store/useViewStore";
+import { playPaperRustle } from "@/lib/sfx";
 import ThemeToggle from "@/components/theme/ThemeToggle";
 import SeatSwitcher from "@/components/seat/SeatSwitcher";
 import ProfileWindow from "@/components/profile/ProfileWindow";
 import ScrollCanvas from "@/components/scroll/ScrollCanvas";
 import DiaryBook from "@/components/diary/DiaryBook";
+import { PlusIcon } from "@/components/ui/Icons";
 
 // @react-pdf/renderer isn't SSR-safe — loading it eagerly could throw during
 // Next's server render pass and take the whole page down with it. ssr:false
@@ -46,6 +48,7 @@ export default function JournalClient() {
     try {
       const newId = await addEntry({ date: new Date().toISOString().slice(0, 10), tag: null });
       if (newId) {
+        playPaperRustle(0.2, 0.03);
         setLastViewedEntryId(newId);
         setRequestedEntryId(newId);
       }
@@ -55,33 +58,35 @@ export default function JournalClient() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col bg-[#141010]">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#1a1414]/85 px-4 py-2.5 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+    <main className="relative flex min-h-screen flex-col bg-[#140c07]">
+      {/* Minimalist floating desk anchors — no full-width SaaS header bar */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-40 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+          <div className="pointer-events-auto">
             <ProfileWindow />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-full bg-[#1a110b]/55 p-1 ring-1 ring-white/10 backdrop-blur-md">
             <ThemeToggle />
             <SeatSwitcher />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="pointer-events-auto flex items-center gap-1.5">
             {viewedSeat === sessionSeat && (
               <button
                 type="button"
                 onClick={handleAddEntry}
                 disabled={creating}
-                className="rounded-full bg-[#6e405a] px-3 py-1 text-xs font-medium text-[#f7e6ed] shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full bg-[#6e405a]/90 px-3 py-1 text-xs font-medium text-[#f7e6ed] ring-1 ring-white/15 backdrop-blur-md transition-opacity hover:opacity-95 disabled:opacity-50"
               >
-                {creating ? "Adding…" : "+ New Entry"}
+                <PlusIcon className="h-3 w-3" />
+                <span>{creating ? "Adding…" : "New Entry"}</span>
               </button>
             )}
             <ExportPdfButton />
           </div>
         </div>
-      </header>
+      </div>
 
       <AnimatePresence>
         {error && (
@@ -90,7 +95,7 @@ export default function JournalClient() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="fixed left-1/2 top-16 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-red-800 px-4 py-1.5 text-xs text-white shadow-lg"
+            className="fixed left-1/2 top-16 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-red-800/95 px-4 py-1.5 text-xs text-white shadow-lg backdrop-blur-md"
           >
             <span>{error}</span>
             <button
@@ -112,7 +117,7 @@ export default function JournalClient() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.22 }}
+              transition={{ duration: 0.24 }}
               className="flex flex-1 flex-col"
             >
               <ScrollCanvas />
@@ -123,7 +128,7 @@ export default function JournalClient() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.22 }}
+              transition={{ duration: 0.24 }}
               className="flex flex-1 flex-col"
             >
               <DiaryBook />

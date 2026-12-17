@@ -8,6 +8,7 @@ import { useViewStore } from "@/store/useViewStore";
 import { useFilterStore } from "@/store/useFilterStore";
 import { useThemeStore } from "@/store/useThemeStore";
 import { toDateKey } from "@/lib/format";
+import { playPaperRustle } from "@/lib/sfx";
 import EntryCard from "@/components/entries/EntryCard";
 import ScrollStick from "@/components/scroll/ScrollStick";
 import ScrollRoller from "@/components/scroll/ScrollRoller";
@@ -67,12 +68,13 @@ export default function ScrollCanvas() {
     if (!requestedEntryId) return;
     if (seatEntries.some((e) => e.id === requestedEntryId)) {
       const timer = window.setTimeout(() => {
+        setQuery("");
         setSelectedId(requestedEntryId);
         setRequestedEntryId(null);
       }, 0);
       return () => window.clearTimeout(timer);
     }
-  }, [requestedEntryId, seatEntries, setRequestedEntryId]);
+  }, [requestedEntryId, seatEntries, setRequestedEntryId, setQuery]);
 
   const activeIndex = useMemo(() => {
     if (filteredEntries.length === 0) return -1;
@@ -104,12 +106,14 @@ export default function ScrollCanvas() {
 
   const goToPrev = useCallback(() => {
     if (activeIndex <= 0) return;
+    playPaperRustle(0.18, 0.03);
     setDirection(-1);
     setSelectedId(filteredEntries[activeIndex - 1]?.id ?? null);
   }, [activeIndex, filteredEntries]);
 
   const goToNext = useCallback(() => {
     if (activeIndex < 0 || activeIndex >= filteredEntries.length - 1) return;
+    playPaperRustle(0.18, 0.03);
     setDirection(1);
     setSelectedId(filteredEntries[activeIndex + 1]?.id ?? null);
   }, [activeIndex, filteredEntries]);
@@ -119,6 +123,7 @@ export default function ScrollCanvas() {
     if (targetIdx >= 0 && activeIndex >= 0) {
       setDirection(targetIdx >= activeIndex ? 1 : -1);
     }
+    playPaperRustle(0.2, 0.03);
     setSelectedId(id);
   };
 
@@ -161,9 +166,14 @@ export default function ScrollCanvas() {
 
         {/* Expanding parchment body — bottom roller descends smoothly in lockstep */}
         <motion.div
+          layout
           initial={{ height: 0, opacity: 0.75 }}
           animate={{ height: "auto", opacity: 1 }}
-          transition={{ duration: 0.8, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+          transition={{
+            height: { duration: 0.8, delay: 0.12, ease: [0.22, 1, 0.36, 1] },
+            opacity: { duration: 0.5, delay: 0.12 },
+            layout: { type: "spring", stiffness: 210, damping: 28 },
+          }}
           className="w-full overflow-hidden"
         >
           <div className="scroll-parchment-body">
@@ -208,7 +218,7 @@ export default function ScrollCanvas() {
                     <button type="button" onClick={goToPrev} disabled={!hasPrev}>
                       ← Earlier
                     </button>
-                    <span className="text-xs font-serif text-[#7a5a3a]">
+                    <span className="text-xs font-serif text-[#4f2a13]">
                       {activeIndex + 1} of {filteredEntries.length}
                     </span>
                     <button type="button" onClick={goToNext} disabled={!hasNext}>
@@ -228,7 +238,13 @@ export default function ScrollCanvas() {
         </motion.div>
 
         {/* Bottom wooden roller traveling smoothly with the unrolling parchment */}
-        <ScrollRoller position="bottom" />
+        <motion.div
+          layout
+          transition={{ layout: { type: "spring", stiffness: 210, damping: 28 } }}
+          className="w-full"
+        >
+          <ScrollRoller position="bottom" />
+        </motion.div>
       </motion.div>
     </div>
   );
