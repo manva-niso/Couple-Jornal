@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import SessionBootstrap from "@/components/auth/SessionBootstrap";
 
 export default async function AppLayout({
   children,
@@ -9,5 +10,10 @@ export default async function AppLayout({
   const session = await getSession();
   if (!session) redirect("/login");
 
-  return <>{children}</>;
+  return (
+    <>
+      <SessionBootstrap seat={session.seat} />
+      {children}
+    </>
+  );
 }

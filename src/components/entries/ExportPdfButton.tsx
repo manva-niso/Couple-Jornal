@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Document, Page, Text, View, StyleSheet, pdf } from "@react-pdf/renderer";
 import { useEntries } from "@/hooks/useEntries";
 import { useViewStore } from "@/store/useViewStore";
+import { useAccountStore } from "@/store/useAccountStore";
+import { formatEntryDate, getSeatLabel, toDateKey, type SeatDisplayNames } from "@/lib/format";
 import type { MockEntry } from "@/types";
 
 // Tiptap gives us HTML. React-PDF can't render arbitrary HTML, so we reduce
@@ -48,13 +51,17 @@ const styles = StyleSheet.create({
   },
 });
 
-function EntryPdfDocument({ entry, includeSoundLabels }: { entry: MockEntry; includeSoundLabels: boolean }) {
-  const formattedDate = new Date(entry.date).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  const ownerLabel = entry.ownerSeat === "USER_ONE" ? "User 1" : "User 2";
+function EntryPdfDocument({
+  entry,
+  includeSoundLabels,
+  seatNames,
+}: {
+  entry: MockEntry;
+  includeSoundLabels: boolean;
+  seatNames: SeatDisplayNames;
+}) {
+  const formattedDate = formatEntryDate(entry.date);
+  const ownerLabel = getSeatLabel(entry.ownerSeat, seatNames);
   const paragraphs = htmlToParagraphs(entry.content || "");
   const sounds = includeSoundLabels ? entry.media ?? [] : [];
   const title = entry.tag || "Untitled";
@@ -104,6 +111,7 @@ export default function ExportPdfButton() {
   const currentEntryId = useViewStore((s) => s.currentEntryId); // for UI enable/disable only
   const getCurrentEntryId = useViewStore((s) => s.getCurrentEntryId); // ground truth at click time
   const entries = useEntries((s) => s.entries);
+  const seatNames = useAccountStore((s) => s.seatNames);
   const entry = entries.find((e) => e.id === currentEntryId);
   const [includeSoundLabels, setIncludeSoundLabels] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -120,12 +128,16 @@ export default function ExportPdfButton() {
     setExporting(true);
     try {
       const blob = await pdf(
-        <EntryPdfDocument entry={targetEntry} includeSoundLabels={includeSoundLabels} />
+        <EntryPdfDocument
+          entry={targetEntry}
+          includeSoundLabels={includeSoundLabels}
+          seatNames={seatNames}
+        />
       ).toBlob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${targetEntry.tag || targetEntry.date || "entry"}.pdf`;
+      a.download = `${targetEntry.tag || toDateKey(targetEntry.date) || "entry"}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -136,22 +148,34 @@ export default function ExportPdfButton() {
   };
 
   return (
-    <div className="fixed right-4 top-4 z-40 flex flex-col items-end gap-1.5">
+    <div className="flex items-center gap-2">
+      {entry && (
+        <Link
+          href={`/print/${entry.id}`}
+          className="hidden rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-[#f5e9d6] ring-1 ring-white/15 transition-colors hover:bg-white/20 sm:inline-flex"
+        >
+          Print
+        </Link>
+      )}
       <button
+        type="button"
         onClick={handleExport}
         disabled={!entry || exporting}
-        className="rounded-full bg-[#3d2f1f] px-3 py-1.5 text-xs font-medium text-[#f0e6d2] shadow-md transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        className="rounded-full bg-[#f3dfb4] px-3 py-1 text-xs font-medium text-[#2c1715] shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {exporting ? "Exporting…" : "Export as PDF"}
+        {exporting ? "Exporting…" : "Export PDF"}
       </button>
-      <label className="flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-[11px] text-[#3d2f1f] shadow-sm">
+      <label
+        title="Include attached audio labels in exported PDF"
+        className="hidden cursor-pointer items-center gap-1 text-[11px] text-[#e8d9c0]/80 md:flex"
+      >
         <input
           type="checkbox"
           checked={includeSoundLabels}
           onChange={(e) => setIncludeSoundLabels(e.target.checked)}
-          className="h-3 w-3"
+          className="h-3 w-3 accent-[#f3dfb4]"
         />
-        Include sound labels
+        <span>Sounds</span>
       </label>
     </div>
   );

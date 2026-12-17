@@ -3,6 +3,8 @@ import { uploadPrivateMedia } from '@/lib/storage';
 import { prisma } from '@/lib/prisma';
 import { MediaType } from '@/app/generated/prisma/client';
 import { getSession } from '@/lib/auth';
+import { canEdit } from '@/lib/permissions';
+import { isValidSeat } from '@/lib/format';
 
 export async function POST(request: Request) {
   try {
@@ -14,6 +16,7 @@ export async function POST(request: Request) {
     const entryId = formData.get('entryId') as string | null;
     const mediaTypeStr = formData.get('mediaType') as string | null;
     const keyword = formData.get('keyword') as string | null;
+    const sessionSeat = formData.get('sessionSeat');
 
     if (!file) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
@@ -21,13 +24,16 @@ export async function POST(request: Request) {
     if (!entryId) {
       return NextResponse.json({ error: 'Entry ID is required' }, { status: 400 });
     }
+    if (!isValidSeat(sessionSeat)) {
+      return NextResponse.json({ error: 'Invalid seat' }, { status: 400 });
+    }
 
-    // Confirm the entry actually belongs to this account before attaching
-    // anything to it — without this, anyone with a valid session could
-    // attach media to another account's entry just by guessing its ID.
     const entry = await prisma.entry.findUnique({ where: { id: entryId } });
     if (!entry || entry.accountId !== session.accountId) {
       return NextResponse.json({ error: 'Entry not found' }, { status: 404 });
+    }
+    if (!canEdit(entry, sessionSeat)) {
+      return NextResponse.json({ error: 'You do not have permission to attach media to this entry' }, { status: 403 });
     }
 
     const blob = await uploadPrivateMedia(file, file.name);

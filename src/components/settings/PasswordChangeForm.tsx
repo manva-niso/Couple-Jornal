@@ -17,22 +17,27 @@ export default function PasswordChangeForm() {
       return;
     }
     setStatus("saving");
-    const res = await fetch("/api/account/password", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error ?? "Something went wrong.");
+    try {
+      const res = await fetch("/api/account/password", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Something went wrong.");
+        setStatus("error");
+        return;
+      }
+      setStatus("saved");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setTimeout(() => setStatus("idle"), 2000);
+    } catch {
+      setError("Couldn't reach the server. Try again.");
       setStatus("error");
-      return;
     }
-    setStatus("saved");
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setTimeout(() => setStatus("idle"), 2000);
   };
 
   return (

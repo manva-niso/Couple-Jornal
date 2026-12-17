@@ -9,6 +9,11 @@ export async function GET() {
 
     const media = await prisma.mediaAttachment.findMany({
       where: { entry: { accountId: session.accountId } },
+      include: {
+        entry: {
+          select: { id: true, tag: true, date: true, ownerSeat: true },
+        },
+      },
       orderBy: { id: 'desc' },
     });
 

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { formatEntryDate, getSeatLabel } from "@/lib/format";
 import PrintButton from "@/components/entries/PrintButton";
 
 export default async function PrintEntryPage({
@@ -16,12 +17,13 @@ export default async function PrintEntryPage({
   const entry = await prisma.entry.findUnique({ where: { id: entryId } });
   if (!entry || entry.accountId !== session.accountId) return notFound();
 
-  const formattedDate = new Date(entry.date).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
+  const seatCred = await prisma.seatCredential.findUnique({
+    where: { accountId_seat: { accountId: session.accountId, seat: entry.ownerSeat } },
+    select: { displayName: true },
   });
-  const ownerLabel = entry.ownerSeat === "USER_ONE" ? "User 1" : "User 2";
+
+  const formattedDate = formatEntryDate(entry.date);
+  const ownerLabel = getSeatLabel(entry.ownerSeat, { [entry.ownerSeat]: seatCred?.displayName });
 
   return (
     <div className="min-h-screen bg-[#e9e2d0] py-10 print:bg-white print:py-0">

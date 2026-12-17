@@ -11,41 +11,27 @@
 }
 
 
-.diary-flip-edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2.75rem;
-  z-index: 20;
-  touch-action: none;
-}
-
-.diary-flip-edge-left {
-  left: 0;
-  cursor: w-resize;
-}
-
-.diary-flip-edge-right {
-  right: 0;
-  cursor: e-resize;
-}
+/* Page edges are no longer overlaid with invisible click-blocking zones;
+   page turning is handled by dedicated corner/footer controls and index links
+   so writing anywhere on the page is never interrupted. */
 
 .diary-single-page {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: clamp(1.5rem, 4vw, 3rem);
-  background-color: #fdfbf5;
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  background-color: #f7f1e3;
   background-image:
     /* Faint ruled lines, like a real diary page */
     repeating-linear-gradient(180deg,
       transparent 0px, transparent 27px,
-      rgb(96 74 58 / 9%) 27px, rgb(96 74 58 / 9%) 28px),
-    url('/textures/parchment.jpg'),
-    linear-gradient(90deg, rgb(0 0 0 / 4%) 0%, transparent 6%, transparent 94%, rgb(0 0 0 / 6%) 100%);
-  background-size: 100% 100%, cover, cover;
-  filter: sepia(0.15) saturate(1.1);
+      rgb(96 74 58 / 8%) 27px, rgb(96 74 58 / 8%) 28px),
+    linear-gradient(90deg, rgb(0 0 0 / 4%) 0%, transparent 6%, transparent 94%, rgb(0 0 0 / 6%) 100%),
+    linear-gradient(180deg, rgb(247 239 222 / 86%), rgb(244 234 212 / 90%)),
+    url('/textures/parchment.jpg');
+  background-size: 100% 100%, cover, cover, cover;
   overflow: hidden;
+  backface-visibility: hidden;
   box-shadow: inset -5px 0 15px rgba(0,0,0,0.05), inset 5px 0 15px rgba(0,0,0,0.05);
 }
 
@@ -104,228 +90,115 @@ body {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  min-height: 100vh;
-  padding: clamp(1.25rem, 4vw, 3rem) clamp(0.75rem, 3vw, 2rem) 6rem;
+  flex: 1;
+  padding: clamp(1.25rem, 3vw, 2.5rem) clamp(0.75rem, 3vw, 2rem) 3.5rem;
   perspective: 1600px;
+  /* Warm candlelit dark walnut/umber table backdrop */
   background:
-    radial-gradient(circle at 12% 16%, rgb(255 227 165 / 10%), transparent 21rem),
-    radial-gradient(circle at 84% 74%, rgb(194 117 62 / 14%), transparent 25rem),
-    radial-gradient(circle at 50% 110%, rgb(120 60 20 / 12%), transparent 30rem),
-    linear-gradient(135deg, #0d0a09 0%, #1a1210 48%, #0d0a09 100%);
+    radial-gradient(circle at 50% 38%, rgb(175 112 52 / 18%), transparent 38rem),
+    repeating-linear-gradient(90deg,
+      transparent 0px, transparent 68px,
+      rgb(0 0 0 / 10%) 69px, transparent 71px),
+    linear-gradient(180deg, #1b110b 0%, #24160d 46%, #140c07 100%);
 }
 
 /* ---- Scroll wrapper: rod + parchment + rod as one object -------------- */
 .parchment-scroll {
   position: relative;
-  width: min(100%, 52rem);
+  width: min(100%, 54rem);
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform-style: preserve-3d;
 }
 
-/* Whole scroll drops down from above the viewport on load */
-.scroll-drop-in {
-  animation: scrollDropIn 0.85s cubic-bezier(0.34, 1.3, 0.5, 1) both;
-}
-
-@keyframes scrollDropIn {
-  0% { opacity: 0; transform: translateY(-5rem) rotateX(18deg); }
-  60% { opacity: 1; }
-  100% { opacity: 1; transform: translateY(0) rotateX(0deg); }
-}
-
-/* ---- Unfurl: parchment rolls open downward after the rod lands -------- */
-.scroll-unfurl {
-  display: grid;
-  grid-template-rows: 0fr;
-  width: 100%;
-  animation: scrollUnfurl 1.5s 0.75s cubic-bezier(0.6, 0.04, 0.25, 1) forwards;
-}
-
-@keyframes scrollUnfurl {
-  0% { grid-template-rows: 0fr; }
-  85% { grid-template-rows: 1.02fr; }
-  100% { grid-template-rows: 1fr; }
-}
-
-.scroll-unfurl-inner {
-  overflow: hidden;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  transform-style: preserve-3d;
-}
-
-/* Slight 3D lean of the paper as it unrolls, settling flat */
-.scroll-unfurl-inner .scroll-parchment-body {
-  transform-origin: 50% 0%;
-  animation: parchmentLean 1.6s 0.75s cubic-bezier(0.6, 0.04, 0.25, 1) both;
-}
-
-@keyframes parchmentLean {
-  0% { transform: rotateX(-32deg); }
-  70% { transform: rotateX(4deg); }
-  100% { transform: rotateX(0deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .scroll-drop-in,
-  .scroll-unfurl,
-  .scroll-unfurl-inner .scroll-parchment-body,
-  .scroll-bottom-roller {
-    animation: none;
-  }
-  .scroll-unfurl { grid-template-rows: 1fr; }
-}
-
-/* ---- Wooden rod (shared) ---------------------------------------------- */
-.scroll-roller {
+/* ---- Turned-wood + coiled-parchment roller assembly ------------------- */
+.scroll-roller-assembly {
   position: relative;
-  z-index: 4;
-  width: calc(100% + 5rem);
-  max-width: calc(100vw - 1.5rem);
-  height: 2.4rem;
-  border-radius: 999px; /* true pill/cylinder, not a rounded rectangle */
-  border: 1px solid rgb(58 26 8 / 80%);
-  flex-shrink: 0;
-  background:
-    /* Glossy varnish streak along the top of the cylinder */
-    linear-gradient(180deg,
-      transparent 8%, rgb(255 235 190 / 30%) 18%,
-      rgb(255 235 190 / 8%) 30%, transparent 42%),
-    /* Wood grain rings running along the rod's length */
-    repeating-linear-gradient(90deg,
-      transparent 0px, transparent 6px,
-      rgb(60 28 8 / 14%) 7px, transparent 9px),
-    repeating-linear-gradient(88deg,
-      transparent 0px, transparent 22px,
-      rgb(40 18 5 / 10%) 24px, transparent 27px),
-    /* Cylindrical shading top-to-bottom */
-    linear-gradient(180deg,
-      #2e1406 0%, #6b3410 12%, #b06e30 30%,
-      #dba05c 48%, #b06e30 66%, #6b3410 84%, #2e1406 100%);
-  box-shadow:
-    0 0.4rem 1rem rgb(0 0 0 / 55%),
-    0 0.15rem 0.3rem rgb(0 0 0 / 40%),
-    inset 0 2px 3px rgb(255 220 160 / 45%), /* top highlight = round surface */
-    inset 0 -3px 4px rgb(0 0 0 / 35%); /* bottom shadow = round surface */
+  z-index: 6;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
 }
 
-/* ---- Ornate knobs at each rod end ------------------------------------- */
-.scroll-roller::before,
-.scroll-roller::after {
-  content: "";
+.scroll-roller-top {
+  margin-bottom: -0.75rem;
+}
+
+.scroll-roller-bottom {
+  margin-top: -0.75rem;
+}
+
+/* Fat coiled parchment cylinder sitting across the middle of the rod */
+.scroll-parchment-roll {
+  position: relative;
+  z-index: 12;
+  flex: 1;
+  height: 3.1rem;
+  border-radius: 0.45rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px solid rgb(120 75 30 / 45%);
+  border-bottom: 1px solid rgb(55 25 8 / 75%);
+  background-color: #dfbc7e;
+  background-image:
+    /* Cylindrical 3D shading across the parchment roll */
+    linear-gradient(180deg,
+      rgb(48 22 6 / 58%) 0%,
+      rgb(128 76 28 / 18%) 16%,
+      rgb(255 240 205 / 45%) 34%,
+      rgb(255 244 214 / 30%) 50%,
+      rgb(145 92 40 / 28%) 76%,
+      rgb(42 18 4 / 72%) 100%),
+    /* Aged side burn matching the parchment sheet */
+    linear-gradient(90deg,
+      rgb(92 48 14 / 45%) 0%, transparent 10%,
+      transparent 90%, rgb(92 48 14 / 45%) 100%),
+    url('/textures/parchment.jpg');
+  background-size: 100% 100%, 100% 100%, cover;
+  background-position: center;
+  box-shadow:
+    0 0.55rem 1.25rem rgb(0 0 0 / 55%),
+    0 0.15rem 0.35rem rgb(0 0 0 / 45%),
+    inset 0 2px 4px rgb(255 244 212 / 40%),
+    inset 0 -4px 7px rgb(45 20 5 / 55%);
+}
+
+/* Layered spiral-edge paper thickness next to the brass collars */
+.scroll-parchment-roll-edge {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 2.8rem;
-  height: 2.8rem;
+  top: 2px;
+  bottom: 2px;
+  width: 0.55rem;
   border-radius: 50%;
-  border: 2px solid rgb(42 18 6 / 70%);
-  background:
-    /* Concentric wood-grain rings on the end-grain face */
-    repeating-radial-gradient(circle at 40% 38%,
-      rgb(70 35 12 / 25%) 0px, rgb(70 35 12 / 25%) 1px,
-      transparent 2px, transparent 4px),
-    radial-gradient(circle at 38% 35%,
-      #d4943e 0%, #a36820 28%, #6b3a12 60%, #3e1d0c 100%);
-  box-shadow:
-    0 0.25rem 0.6rem rgb(0 0 0 / 60%),
-    inset 0 1px 3px rgb(255 200 120 / 40%),
-    inset 0 -1px 2px rgb(0 0 0 / 30%);
+  background: repeating-radial-gradient(circle at 50% 50%,
+    #f0d8a8 0px, #f0d8a8 1.5px,
+    #8d5824 2.5px, #d9b275 4px);
+  box-shadow: inset 0 0 2px rgb(40 16 4 / 50%);
 }
 
-/* Pointed finial tips on the knobs */
-.scroll-roller::before {
-  left: -1.8rem;
-  /* add pointed tip via box-shadow */
-  box-shadow:
-    -0.5rem 0 0 -0.15rem #3e1d0c,
-    0 0.25rem 0.6rem rgb(0 0 0 / 60%),
-    inset 0 1px 3px rgb(255 200 120 / 40%);
-}
-.scroll-roller::after {
-  right: -1.8rem;
-  box-shadow:
-    0.5rem 0 0 -0.15rem #3e1d0c,
-    0 0.25rem 0.6rem rgb(0 0 0 / 60%),
-    inset 0 1px 3px rgb(255 200 120 / 40%);
-}
-
-/* Bottom rod tucks up behind the paper and casts a floor shadow */
-.scroll-bottom-roller {
-  margin-top: -0.5rem;
-}
-
-/* ---- Rolled-paper coil hugging each rod -------------------------------- */
-/* A fat cylinder of coiled parchment sitting behind the wooden rod, with
-   visible layered "windings" so the rod reads as a real rolled-up scroll. */
-.scroll-paper-coil {
-  position: absolute;
-  left: 3.2rem;
-  right: 3.2rem;
-  height: 3.3rem;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: -1;
-  border-radius: 1.6rem;
-  pointer-events: none;
-  background:
-    /* Fine paper fiber lines along the coil */
-    repeating-linear-gradient(90deg,
-      transparent 0px, transparent 54px,
-      rgb(140 90 40 / 5%) 55px, transparent 60px),
-    /* Cylindrical parchment shading */
-    linear-gradient(180deg,
-      #8a5a2c 0%, #c99a58 10%, #ecd3a0 26%,
-      #f6e6bd 42%, #ead1a0 58%, #c99a58 76%, #7c4e24 100%);
-  box-shadow:
-    0 0.35rem 0.9rem rgb(0 0 0 / 45%),
-    inset 0 3px 4px rgb(255 244 210 / 55%),
-    inset 0 -4px 6px rgb(70 35 10 / 45%);
-}
-
-/* Spiral winding lines on the coil's visible ends */
-.scroll-paper-coil::before,
-.scroll-paper-coil::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: 50%;
-  background:
-    repeating-radial-gradient(circle at 50% 50%,
-      #f3e2b6 0px, #f3e2b6 2px,
-      #c79a5c 3px, #e8d0a0 5px),
-    #e8d0a0;
-  box-shadow:
-    inset 0 1px 2px rgb(255 250 225 / 70%),
-    inset 0 -2px 3px rgb(90 50 15 / 45%),
-    0 2px 5px rgb(0 0 0 / 35%);
-}
-
-.scroll-paper-coil::before { left: -0.5rem; }
-.scroll-paper-coil::after { right: -0.5rem; }
-
-/* The top coil peeks out below its rod; the bottom coil peeks out above */
-.scroll-paper-coil-top { top: calc(50% + 0.25rem); }
-.scroll-paper-coil-bottom { top: calc(50% - 0.25rem); }
+.scroll-parchment-roll-edge-left { left: -0.25rem; }
+.scroll-parchment-roll-edge-right { right: -0.25rem; }
 
 /* ---- Parchment body --------------------------------------------------- */
 .scroll-parchment-body {
   position: relative;
   z-index: 2;
-  width: calc(100% - 1.5rem);
-  margin: -0.9rem auto;
-  padding: clamp(2.25rem, 5vw, 4rem) clamp(1.5rem, 6vw, 5rem) clamp(2.5rem, 6vw, 4.5rem);
-  background-image: url('/textures/parchment.jpg');
-  background-size: cover;
-  background-position: center;
-  /* Warms/tints the photo toward your palette instead of using it raw */
-  filter: sepia(0.35) saturate(1.3) brightness(1.05) contrast(1.05);
+  width: calc(100% - 7.5rem);
+  margin: 0 auto;
+  padding: clamp(2.25rem, 4.5vw, 3.25rem) clamp(1.5rem, 5.5vw, 4rem) clamp(2.25rem, 4.5vw, 3.25rem);
+  background-color: #e6c284;
+  background-image:
+    /* Warm candlelit center & antique sepia aged border vignette */
+    radial-gradient(ellipse at 50% 45%,
+      rgb(252 232 190 / 48%) 0%,
+      rgb(228 186 120 / 28%) 55%,
+      rgb(122 68 24 / 42%) 100%),
+    url('/textures/parchment.jpg');
+  background-size: 100% 100%, cover;
+  background-position: center, center;
   clip-path: polygon(
     0% 0%, 100% 0%, 100% 3%, 99.2% 7%, 100% 12%, 99.5% 17%, 100% 23%, 99.2% 28%,
     100% 34%, 99.6% 40%, 100% 47%, 99.3% 53%, 100% 59%, 99.5% 65%,
@@ -335,9 +208,8 @@ body {
     0.8% 28%, 0% 23%, 0.5% 17%, 0% 12%, 0.8% 7%, 0% 3%
   );
   box-shadow:
-    inset 0 0 3rem rgb(120 60 20 / 18%),
-    inset 0 2rem 3rem -2rem rgb(100 50 15 / 25%),
-    inset 0 -2rem 3rem -2rem rgb(100 50 15 / 25%);
+    inset 0 0 3.5rem rgb(95 45 12 / 32%),
+    0 1.25rem 3rem rgb(0 0 0 / 50%);
 }
 .diary-book-wrapper {
   position: relative;
@@ -357,8 +229,7 @@ body {
   pointer-events: none;
 }
 
-/* Curl shadows where the paper disappears behind each rod, plus a soft
-   vertical "roll ripple" so the sheet doesn't look perfectly flat */
+/* Deep curved roll-under shadows where paper emerges from the top/bottom cylinders */
 .scroll-parchment-body::after {
   content: "";
   position: absolute;
@@ -367,37 +238,22 @@ body {
   pointer-events: none;
   background:
     /* Top curl-under shadow */
-    linear-gradient(180deg, rgb(70 35 8 / 45%) 0%, rgb(90 45 12 / 18%) 2.5rem, transparent 4.5rem),
+    linear-gradient(180deg, rgb(36 16 4 / 72%) 0%, rgb(68 32 8 / 32%) 1.8rem, transparent 4.5rem),
     /* Bottom curl-under shadow */
-    linear-gradient(0deg, rgb(70 35 8 / 45%) 0%, rgb(90 45 12 / 18%) 2.5rem, transparent 4.5rem),
-    /* Very soft horizontal ripples from being rolled */
-    repeating-linear-gradient(180deg,
-      transparent 0rem, transparent 5.5rem,
-      rgb(120 65 20 / 5%) 6.5rem, transparent 8rem),
-    /* Side shading toward the deckled edges */
-    linear-gradient(90deg, rgb(100 50 15 / 14%) 0%, transparent 8%, transparent 92%, rgb(100 50 15 / 14%) 100%);
+    linear-gradient(0deg, rgb(36 16 4 / 72%) 0%, rgb(68 32 8 / 32%) 1.8rem, transparent 4.5rem),
+    /* Side weathered edge vignette */
+    linear-gradient(90deg, rgb(85 40 10 / 28%) 0%, transparent 9%, transparent 91%, rgb(85 40 10 / 28%) 100%);
 }
 
-/* Overall scroll drop shadow — fades in only after the unfurl finishes so
-   its rectangular bounds aren't visible mid-animation */
+/* Overall scroll drop shadow */
 .parchment-scroll::after {
   content: "";
   position: absolute;
-  inset: 1.5rem -0.5rem -0.5rem -0.5rem;
+  inset: 1.5rem 2.5rem 1.5rem 2.5rem;
   z-index: -1;
   border-radius: 0.5rem;
-  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 50%), 0 0.5rem 1.5rem rgb(0 0 0 / 35%);
+  box-shadow: 0 1.8rem 4rem rgb(0 0 0 / 60%), 0 0.5rem 1.5rem rgb(0 0 0 / 40%);
   pointer-events: none;
-  opacity: 0;
-  animation: scrollShadowIn 0.6s 2s ease-out forwards;
-}
-
-@keyframes scrollShadowIn {
-  to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .parchment-scroll::after { animation: none; opacity: 1; }
 }
 
 .scroll-entry {
@@ -411,7 +267,7 @@ body {
 
 /* Diary theme ----------------------------------------------------------- */
 .diary-stage {
-  min-height: 100vh;
+  flex: 1;
   perspective: 2200px;
   background:
     radial-gradient(circle at 50% 6%, rgb(255 214 170 / 10%), transparent 22rem),
@@ -435,6 +291,7 @@ body {
   background-size: 140px 140px, cover, cover;
   background-blend-mode: overlay, normal, normal;
   transform: rotateX(4deg);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
   animation: diaryBookIn 0.9s cubic-bezier(0.34, 1.2, 0.5, 1) both;
   box-shadow:
     0 2.5rem 4rem rgb(0 0 0 / 50%),
@@ -445,6 +302,66 @@ body {
     0.55rem 0.3rem 0 -0.1rem #f5eedc,
     0.75rem 0.45rem 0 -0.15rem #e8ddc5,
     0.95rem 0.6rem 0.4rem -0.15rem rgb(0 0 0 / 35%);
+}
+
+/* When closed on the single front/back cover, hide the 2-page open book frame & center spine */
+.diary-book.diary-book-closed-front,
+.diary-book.diary-book-closed-back {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.diary-book.diary-book-closed-front::before,
+.diary-book.diary-book-closed-front::after,
+.diary-book.diary-book-closed-back::before,
+.diary-book.diary-book-closed-back::after {
+  opacity: 0;
+}
+
+@media (min-width: 768px) {
+  .diary-book.diary-book-closed-front {
+    transform: translateX(-25%) rotateX(4deg);
+  }
+  .diary-book.diary-book-closed-back {
+    transform: translateX(25%) rotateX(4deg);
+  }
+}
+
+/* Hard leather front/back cover leaf */
+.diary-hard-cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: clamp(1.35rem, 3.2vw, 2.5rem);
+  border: 2px solid #0b1322;
+  border-radius: 0.35rem 1.05rem 1.05rem 0.35rem;
+  background:
+    var(--grain),
+    linear-gradient(115deg, transparent 28%, rgb(175 205 255 / 7%) 46%, transparent 62%),
+    linear-gradient(90deg, #0d1728 0%, #192b49 5%, #22395e 12%, #192b49 50%, #101c30 100%);
+  background-size: 140px 140px, cover, cover;
+  background-blend-mode: overlay, normal, normal;
+  box-shadow:
+    inset 14px 0 18px -10px rgb(0 0 0 / 55%),
+    inset 0 1px 2px rgb(190 215 255 / 16%),
+    0 2rem 3.5rem rgb(0 0 0 / 55%),
+    0.35rem 0.15rem 0 -0.05rem #fdfbf5,
+    0.55rem 0.3rem 0 -0.1rem #f2e8cf,
+    0.75rem 0.45rem 0 -0.15rem #dfd0b0;
+  color: #f3dfb4;
+}
+
+.diary-hard-cover-frame {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  border: 1px solid rgb(227 192 110 / 45%);
+  outline: 3px double rgb(227 192 110 / 28%);
+  outline-offset: 5px;
 }
 
 @keyframes diaryBookIn {
@@ -762,26 +679,9 @@ body {
 }
 
 @media (max-width: 720px) {
-  .scroll-stage { padding: 1rem 1.5rem 5.5rem; overflow-x: clip; }
-  .scroll-roller { width: 100%; height: 2rem; }
-  .scroll-roller::before { left: -0.6rem; width: 1.6rem; height: 1.6rem; }
-  .scroll-roller::after { right: -0.6rem; width: 1.6rem; height: 1.6rem; }
-  .scroll-roller::before {
-    box-shadow:
-      -0.35rem 0 0 -0.15rem #3e1d0c,
-      0 0.25rem 0.6rem rgb(0 0 0 / 60%),
-      inset 0 1px 3px rgb(255 200 120 / 40%);
-  }
-  .scroll-roller::after {
-    box-shadow:
-      0.35rem 0 0 -0.15rem #3e1d0c,
-      0 0.25rem 0.6rem rgb(0 0 0 / 60%),
-      inset 0 1px 3px rgb(255 200 120 / 40%);
-  }
-  .scroll-stick-knob-left { left: -0.6rem; width: 1.6rem; height: 1.6rem; }
-  .scroll-stick-knob-right { right: -0.6rem; width: 1.6rem; height: 1.6rem; }
-  .scroll-paper-coil { left: 1.2rem; right: 1.2rem; height: 2.7rem; }
-  .scroll-parchment-body { width: calc(100% - 1rem); padding: 2rem 1.4rem 2.5rem; }
+  .scroll-stage { padding: 1rem 0.75rem 3.5rem; overflow-x: clip; }
+  .scroll-parchment-roll { height: 2.5rem; }
+  .scroll-parchment-body { width: calc(100% - 4.25rem); padding: 1.85rem 1.15rem 2.15rem; }
   .diary-book { min-height: 76vh; }
   .diary-book::before { display: none; }
   .diary-book::after { right: 8%; width: 1.1rem; height: 4rem; }
@@ -794,5 +694,5 @@ body {
 @media (max-width: 420px) {
   .diary-index-grid,
   .scroll-indexer-panel .diary-index-grid { grid-template-columns: repeat(2, 1fr); }
-  .scroll-parchment-body { padding: 1.75rem 1.1rem 2.25rem; }
+  .scroll-parchment-body { width: calc(100% - 3.5rem); padding: 1.6rem 0.95rem 1.9rem; }
 }

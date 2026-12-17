@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { escapeHtml, formatEntryDate, getSeatLabel, type SeatDisplayNames } from "@/lib/format";
+import { Seat } from "@/app/generated/prisma/client";
 import JSZip from "jszip";
 
 export async function GET() {
@@ -10,11 +12,22 @@ export async function GET() {
       return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
     }
 
-    const entries = await prisma.entry.findMany({
-      where: { accountId: session.accountId },
-      include: { media: true },
-      orderBy: { date: "asc" },
-    });
+    const [entries, seatCredentials] = await Promise.all([
+      prisma.entry.findMany({
+        where: { accountId: session.accountId },
+        include: { media: true },
+        orderBy: { date: "asc" },
+      }),
+      prisma.seatCredential.findMany({
+        where: { accountId: session.accountId },
+        select: { seat: true, displayName: true },
+      }),
+    ]);
+
+    const seatNames: SeatDisplayNames = {};
+    for (const c of seatCredentials) {
+      seatNames[c.seat] = c.displayName;
+    }
 
     const zip = new JSZip();
 
@@ -35,7 +48,7 @@ export async function GET() {
     );
 
     // Human-readable version, openable in any browser with no app needed.
-    zip.file("journal.html", buildReadableHtml(entries));
+    zip.file("journal.html", buildReadableHtml(entries, seatNames));
 
     // The actual audio files, not just links — a real backup shouldn't
     // depend on Vercel Blob still being reachable months from now.
@@ -74,16 +87,17 @@ export async function GET() {
 }
 
 function buildReadableHtml(
-  entries: Array<{ date: Date; tag: string | null; content: string; ownerSeat: string }>
+  entries: Array<{ date: Date; tag: string | null; content: string; ownerSeat: Seat }>,
+  seatNames: SeatDisplayNames
 ): string {
   const rows = entries
     .map(
       (entry) => `
         <section style="margin-bottom:2rem;padding-bottom:1.5rem;border-bottom:1px solid #ddd;">
           <p style="font-size:0.85rem;color:#8a7a63;">
-            ${new Date(entry.date).toLocaleDateString()} — ${
-        entry.ownerSeat === "USER_ONE" ? "User 1" : "User 2"
-      }${entry.tag ? ` · #${entry.tag}` : ""}
+            ${escapeHtml(formatEntryDate(entry.date))} — ${escapeHtml(
+        getSeatLabel(entry.ownerSeat, seatNames)
+      )}${entry.tag ? ` · #${escapeHtml(entry.tag)}` : ""}
           </p>
           <div style="font-family:Georgia,serif;line-height:1.7;color:#3d2f1f;">${entry.content}</div>
         </section>`

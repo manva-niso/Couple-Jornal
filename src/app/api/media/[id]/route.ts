@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { deletePrivateMedia } from '@/lib/storage';
 import { getSession } from '@/lib/auth';
+import { getAudioContentType, isValidSeat } from '@/lib/format';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -30,7 +31,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
     return new NextResponse(blobResponse.body, {
       headers: {
-        'Content-Type': blobResponse.headers.get('Content-Type') || 'audio/mpeg',
+        'Content-Type':
+          blobResponse.headers.get('Content-Type') || getAudioContentType(media.label),
         'Cache-Control': 'private, max-age=3600',
       },
     });
@@ -45,6 +47,16 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const session = await getSession();
     if (!session) return new NextResponse('Unauthorized', { status: 401 });
 
+    const body = await request.json().catch(() => null);
+    const { searchParams } = new URL(request.url);
+    const sessionSeat =
+      (body && typeof body === 'object' ? (body as Record<string, unknown>).sessionSeat : undefined) ??
+      searchParams.get('sessionSeat');
+
+    if (!isValidSeat(sessionSeat)) {
+      return new NextResponse('Invalid seat', { status: 400 });
+    }
+
     const { id } = await params;
     const cleanId = id.split('.')[0];
 
@@ -55,6 +67,10 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
     if (!media || media.entry.accountId !== session.accountId) {
       return new NextResponse('Media not found', { status: 404 });
+    }
+
+    if (media.entry.ownerSeat !== sessionSeat) {
+      return new NextResponse('Forbidden', { status: 403 });
     }
 
     await deletePrivateMedia(media.url);

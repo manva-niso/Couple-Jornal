@@ -1,53 +1,45 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { useSeatStore } from "@/store/useSeatStore";
+import { useAccountStore } from "@/store/useAccountStore";
+import { getSeatLabel } from "@/lib/format";
 import type { Seat } from "@/types";
 
-const SEATS: { seat: Seat; label: string; initial: string }[] = [
-  { seat: "USER_ONE", label: "User 1", initial: "1" },
-  { seat: "USER_TWO", label: "User 2", initial: "2" },
-];
+const SEATS: Seat[] = ["USER_ONE", "USER_TWO"];
 
 export default function SeatSwitcher() {
   const { viewedSeat, setViewedSeat } = useSeatStore();
-
-  // Switching seats is intentionally unrestricted — no re-auth here, ever.
-  // It changes only the viewing context. The server-authorized sessionSeat is
-  // set by the login PIN and is never changed by this control.
-  const handleClick = (seat: Seat) => {
-    setViewedSeat(seat);
-  };
+  const seatNames = useAccountStore((s) => s.seatNames);
 
   return (
-    <div className="fixed bottom-0 left-1/2 -translate-x-1/2 z-40 flex gap-2">
-      {SEATS.map(({ seat, label, initial }) => {
+    <div
+      role="group"
+      aria-label="Seat perspective"
+      className="flex items-center rounded-full bg-white/10 p-0.5 ring-1 ring-white/15"
+    >
+      {SEATS.map((seat) => {
         const isActive = viewedSeat === seat;
+        const label = getSeatLabel(seat, seatNames);
         return (
           <button
             key={seat}
-            onClick={() => handleClick(seat)}
-            aria-label={`Switch to ${label}`}
+            type="button"
+            onClick={() => setViewedSeat(seat)}
+            aria-label={`View ${label}'s pages`}
             aria-pressed={isActive}
-            className={`
-              group relative flex items-center justify-center
-              h-24 w-24 rounded-t-full border border-[#f8e9c9]/30
-              transition-all duration-300 ease-out
-              ${isActive
-                ? "bg-gradient-to-br from-[#6e405a] to-[#321e2c] text-[#f7e6ed] -translate-y-3 shadow-[0_-9px_24px_rgba(0,0,0,0.35)]"
-                : "bg-gradient-to-br from-[#e7cfda] to-[#b27e98] text-[#4d2c41] translate-y-0 shadow-[0_-6px_16px_rgba(0,0,0,0.2)] hover:-translate-y-2"}
-            `}
-            style={{ marginBottom: "-48px" }}
+            className={`relative rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              isActive ? "text-[#f7e6ed]" : "text-[#e8d9c0]/80 hover:text-white"
+            }`}
           >
-            <span className="-mb-12 text-base font-semibold tracking-wide">{initial}</span>
-            <span
-              className="
-                absolute bottom-full mb-2 whitespace-nowrap rounded px-2 py-1 text-xs
-                bg-[#5b3a4f] text-[#f5e9ee] opacity-0 pointer-events-none
-                group-hover:opacity-100 transition-opacity
-              "
-            >
-              {label}
-            </span>
+            {isActive && (
+              <motion.span
+                layoutId="seat-active-pill"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-full bg-[#6e405a] shadow-sm"
+              />
+            )}
+            <span className="relative z-10">{label}</span>
           </button>
         );
       })}

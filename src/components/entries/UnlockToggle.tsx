@@ -2,6 +2,8 @@
 
 import { canToggleUnlock } from "@/lib/permissions";
 import { useEntries } from "@/hooks/useEntries";
+import { useAccountStore } from "@/store/useAccountStore";
+import { getSeatLabel } from "@/lib/format";
 import type { MockEntry, Seat } from "@/types";
 
 interface UnlockToggleProps {
@@ -11,6 +13,7 @@ interface UnlockToggleProps {
 
 export default function UnlockToggle({ entry, activeSeat }: UnlockToggleProps) {
   const toggleUnlock = useEntries((s) => s.toggleUnlock);
+  const seatNames = useAccountStore((s) => s.seatNames);
 
   // Self-contained safety check: even if a parent forgets to gate this,
   // the component itself refuses to render for the owner's own seat.
@@ -20,7 +23,7 @@ export default function UnlockToggle({ entry, activeSeat }: UnlockToggleProps) {
     toggleUnlock(entry.id);
   };
 
-  const ownerLabel = entry.ownerSeat === "USER_ONE" ? "User 1" : "User 2";
+  const ownerLabel = getSeatLabel(entry.ownerSeat, seatNames);
 
   return (
     <label className="flex w-fit cursor-pointer items-center gap-2 text-xs text-[#8a7a63]">

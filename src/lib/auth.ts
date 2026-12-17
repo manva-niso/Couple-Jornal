@@ -25,9 +25,14 @@ import { prisma } from "./prisma";
 import type { Seat } from "@/app/generated/prisma/client";
 
 const COOKIE_NAME = "chitthiya_session";
-const secret = new TextEncoder().encode(
-  process.env.SESSION_SECRET ?? "dev-only-insecure-secret-change-me"
-);
+
+function getSecret(): Uint8Array {
+  const envSecret = process.env.SESSION_SECRET;
+  if (!envSecret && process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_SECRET environment variable must be set in production.");
+  }
+  return new TextEncoder().encode(envSecret ?? "dev-only-insecure-secret-change-me");
+}
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
@@ -64,7 +69,7 @@ export async function createSession(payload: SessionPayload): Promise<void> {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("30d")
-    .sign(secret);
+    .sign(getSecret());
 
   const store = await cookies();
   store.set(COOKIE_NAME, token, {
@@ -82,7 +87,7 @@ export async function getSession(): Promise<SessionPayload | null> {
   if (!token) return null;
 
   try {
-    const { payload } = await jwtVerify(token, secret);
+    const { payload } = await jwtVerify(token, getSecret());
     return payload as unknown as SessionPayload;
   } catch {
     return null;

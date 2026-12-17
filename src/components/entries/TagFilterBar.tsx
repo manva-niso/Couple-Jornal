@@ -14,7 +14,10 @@ export default function TagFilterBar({ entries }: TagFilterBarProps) {
 
   const distinctTags = useMemo(() => {
     const tags = new Set<string>();
-    entries.forEach((entry) => entry.tag && tags.add(entry.tag));
+    entries.forEach((entry) => {
+      if (entry.tag) tags.add(entry.tag);
+      entry.tags?.forEach((t) => t && tags.add(t));
+    });
     return Array.from(tags).sort();
   }, [entries]);
 

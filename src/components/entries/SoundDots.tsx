@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Howl } from "howler";
 import type { MockMediaAttachment } from "@/types";
+import { useSeatStore } from "@/store/useSeatStore";
+import { getMediaPlayUrl } from "@/lib/format";
 
 // A warm, varied palette so each attached sound is visually distinct at a
 // glance, cycling by position rather than every dot being the same color.
@@ -29,9 +31,11 @@ function SoundDot({ media, color, editable, onRemove }: SoundDotProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
+  const playUrl = getMediaPlayUrl(media.id, media.label);
+
   useEffect(() => {
     const sound = new Howl({
-      src: [`/api/media/${media.id}.mp3`],
+      src: [playUrl],
       html5: true,
       onplay: () => setIsPlaying(true),
       onpause: () => setIsPlaying(false),
@@ -45,7 +49,7 @@ function SoundDot({ media, color, editable, onRemove }: SoundDotProps) {
       sound.unload();
       if (howlRef.current === sound) howlRef.current = null;
     };
-  }, [media.id]);
+  }, [playUrl]);
 
   const toggle = () => {
     const sound = howlRef.current;
@@ -85,11 +89,11 @@ interface SoundDotsProps {
   entryId: string;
   media: MockMediaAttachment[];
   editable: boolean;
-  onChange: (media: MockMediaAttachment[]) => void;
+  onAttach: (attachment: MockMediaAttachment) => void;
   onRemove: (attachmentId: string) => void | Promise<void>;
 }
 
-export default function SoundDots({ entryId, media, editable, onChange, onRemove }: SoundDotsProps) {
+export default function SoundDots({ entryId, media, editable, onAttach, onRemove }: SoundDotsProps) {
   const [isUploading, setIsUploading] = useState(false);
   const generalMedia = media.filter((m) => !m.keyword);
 
@@ -103,15 +107,19 @@ export default function SoundDots({ entryId, media, editable, onChange, onRemove
       formData.append("file", file);
       formData.append("entryId", entryId);
       formData.append("mediaType", "SOUND");
+      formData.append("sessionSeat", useSeatStore.getState().sessionSeat);
 
       const response = await fetch("/api/media/upload", { method: "POST", body: formData });
       if (!response.ok) throw new Error("Failed to upload media");
       const data = await response.json();
 
-      onChange([
-        ...media,
-        { id: data.id, keyword: null, url: `/api/media/${data.id}.mp3`, type: "SOUND", label: file.name },
-      ]);
+      onAttach({
+        id: data.id,
+        keyword: null,
+        url: getMediaPlayUrl(data.id, file.name),
+        type: "SOUND",
+        label: file.name,
+      });
     } catch (error) {
       console.error("Upload error:", error);
       alert("Failed to upload sound.");

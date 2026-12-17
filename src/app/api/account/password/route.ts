@@ -7,6 +7,9 @@ export async function PATCH(req: Request) {
   if (!session) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
 
   const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
   const { currentPassword, newPassword } = body as Record<string, unknown>;
 
   if (typeof currentPassword !== "string" || typeof newPassword !== "string" || newPassword.length < 8) {

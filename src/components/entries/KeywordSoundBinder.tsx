@@ -1,15 +1,20 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { motion } from "framer-motion";
 import type { MockMediaAttachment } from "@/types";
 import { useViewStore } from "@/store/useViewStore";
+import { useSeatStore } from "@/store/useSeatStore";
+import { getMediaPlayUrl } from "@/lib/format";
 
 interface KeywordSoundBinderProps {
   entryId: string;
   editor: Editor | null;
   onAttach: (attachment: MockMediaAttachment) => void;
+  onRemoveMedia: (attachmentId: string) => void;
+  onAutoSaveHtml: (html: string) => Promise<void> | void;
 }
 
 interface MenuPosition {
@@ -17,48 +22,127 @@ interface MenuPosition {
   left: number;
 }
 
-export default function KeywordSoundBinder({ entryId, editor, onAttach }: KeywordSoundBinderProps) {
+function collectAudioIdsInDoc(editor: Editor, from?: number, to?: number): Set<string> {
+  const ids = new Set<string>();
+  const doc = editor.state.doc;
+  const start = from ?? 0;
+  const end = to ?? doc.content.size;
+  doc.nodesBetween(start, end, (node) => {
+    for (const mark of node.marks) {
+      if (mark.type.name === "audioKeyword" && mark.attrs.audioId) {
+        ids.add(String(mark.attrs.audioId));
+      }
+    }
+  });
+  return ids;
+}
+
+export default function KeywordSoundBinder({
+  entryId,
+  editor,
+  onAttach,
+  onRemoveMedia,
+  onAutoSaveHtml,
+}: KeywordSoundBinderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+
   const [keyword, setKeyword] = useState("");
   const [position, setPosition] = useState<MenuPosition | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [selectionRange, setSelectionRange] = useState<{ from: number; to: number } | null>(null);
+  const [isReplacing, setIsReplacing] = useState(false);
 
-  // --- Recording state ---
+  // --- Recording & interaction refs (prevent stale closures / premature blur close) ---
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
+  const isRecordingRef = useRef(false);
+  const isUploadingRef = useRef(false);
+  const isPickingFileRef = useRef(false);
+  const cancelRecordingRef = useRef(false);
+
+  const computePosition = useCallback(
+    (from: number): MenuPosition | null => {
+      if (!editor) return null;
+      try {
+        const coordinates = editor.view.coordsAtPos(from);
+        const popupWidth = popupRef.current?.offsetWidth || 340;
+        const popupHeight = popupRef.current?.offsetHeight || 44;
+        return {
+          top: Math.max(
+            12,
+            Math.min(coordinates.bottom + 8, window.innerHeight - popupHeight - 12)
+          ),
+          left: Math.max(
+            12,
+            Math.min(coordinates.left, window.innerWidth - popupWidth - 12)
+          ),
+        };
+      } catch {
+        return null;
+      }
+    },
+    [editor]
+  );
+
+  const closeMenu = useCallback(() => {
+    setKeyword("");
+    setPosition(null);
+    setSelectionRange(null);
+    setIsReplacing(false);
+  }, []);
 
   useEffect(() => {
     if (!editor) return;
 
     const updateSelection = () => {
-      if (!editor.isFocused) return;
+      if (isRecordingRef.current || isUploadingRef.current) return;
+
+      if (!editor.isFocused) {
+        if (!isPickingFileRef.current) {
+          closeMenu();
+        }
+        return;
+      }
 
       const { from, to } = editor.state.selection;
       const selectedText = editor.state.doc.textBetween(from, to, " ").trim();
 
       if (!selectedText) {
-        setKeyword("");
-        setPosition(null);
-        setSelectionRange(null);
+        closeMenu();
         return;
       }
 
-      const coordinates = editor.view.coordsAtPos(from);
-      const POPUP_WIDTH_ESTIMATE = 260;
-      const POPUP_HEIGHT_ESTIMATE = 44;
+      const nextPos = computePosition(from);
+      if (!nextPos) {
+        closeMenu();
+        return;
+      }
+
+      const overlapping = collectAudioIdsInDoc(editor, from, to);
       setKeyword(selectedText);
       setSelectionRange({ from, to });
-      setPosition({
-        top: Math.min(coordinates.bottom + 8, window.innerHeight - POPUP_HEIGHT_ESTIMATE - 12),
-        left: Math.max(12, Math.min(coordinates.left, window.innerWidth - POPUP_WIDTH_ESTIMATE - 12)),
-      });
+      setIsReplacing(overlapping.size > 0);
+      setPosition(nextPos);
     };
 
-    const handleBlur = () => window.setTimeout(updateSelection, 0);
+    const handleBlur = () => {
+      window.setTimeout(() => {
+        if (
+          isRecordingRef.current ||
+          isUploadingRef.current ||
+          isPickingFileRef.current
+        ) {
+          return;
+        }
+        if (!editor.isFocused) {
+          closeMenu();
+        }
+      }, 0);
+    };
 
     editor.on("selectionUpdate", updateSelection);
     editor.on("blur", handleBlur);
@@ -67,20 +151,69 @@ export default function KeywordSoundBinder({ entryId, editor, onAttach }: Keywor
       editor.off("selectionUpdate", updateSelection);
       editor.off("blur", handleBlur);
     };
-  }, [editor]);
+  }, [editor, closeMenu, computePosition]);
 
-  // Shared upload logic — used by both the file picker and the recorder,
-  // so there's exactly one place that talks to /api/media/upload.
-  const uploadAndAttach = async (file: File) => {
-    if (!keyword || !selectionRange) return;
+  const isOpen = Boolean(position && keyword);
 
+  // Keep popup anchored when scrolling the page or diary container.
+  useEffect(() => {
+    if (!editor || !selectionRange || !isOpen) return;
+
+    const syncPosition = () => {
+      const nextPos = computePosition(selectionRange.from);
+      if (nextPos) setPosition(nextPos);
+    };
+
+    window.addEventListener("scroll", syncPosition, true);
+    window.addEventListener("resize", syncPosition);
+    return () => {
+      window.removeEventListener("scroll", syncPosition, true);
+      window.removeEventListener("resize", syncPosition);
+    };
+  }, [editor, selectionRange, isOpen, computePosition]);
+
+  // Clear file-picker guard once window regains focus (covers cancelling the file dialog).
+  useEffect(() => {
+    const handleWindowFocus = () => {
+      window.setTimeout(() => {
+        isPickingFileRef.current = false;
+        if (
+          editor &&
+          !editor.isFocused &&
+          !isRecordingRef.current &&
+          !isUploadingRef.current
+        ) {
+          closeMenu();
+        }
+      }, 150);
+    };
+    window.addEventListener("focus", handleWindowFocus);
+    return () => window.removeEventListener("focus", handleWindowFocus);
+  }, [editor, closeMenu]);
+
+  const uploadAndAttach = async (
+    file: File,
+    targetRange: { from: number; to: number },
+    targetKeyword: string
+  ) => {
+    if (!targetKeyword || !targetRange || !editor) return;
+
+    isUploadingRef.current = true;
     setIsUploading(true);
     try {
+      const sessionSeat = useSeatStore.getState().sessionSeat;
+      const previousIdsInRange = collectAudioIdsInDoc(
+        editor,
+        targetRange.from,
+        targetRange.to
+      );
+
       const formData = new FormData();
       formData.append("file", file);
       formData.append("entryId", entryId);
       formData.append("mediaType", "SOUND");
-      formData.append("keyword", keyword);
+      formData.append("keyword", targetKeyword);
+      formData.append("sessionSeat", sessionSeat);
 
       const response = await fetch("/api/media/upload", { method: "POST", body: formData });
       if (!response.ok) throw new Error("Failed to upload media");
@@ -89,48 +222,72 @@ export default function KeywordSoundBinder({ entryId, editor, onAttach }: Keywor
 
       onAttach({
         id: data.id,
-        keyword,
-        url: `/api/media/${data.id}.mp3`,
+        keyword: targetKeyword,
+        url: getMediaPlayUrl(data.id, file.name),
         type: "SOUND",
         label: file.name,
       });
 
-      if (editor) {
-        editor
-          .chain()
-          .focus()
-          .setTextSelection(selectionRange)
-          .setMark("audioKeyword", { audioId: data.id })
-          .run();
+      editor
+        .chain()
+        .focus()
+        .setTextSelection(targetRange)
+        .unsetMark("audioKeyword")
+        .setMark("audioKeyword", { audioId: data.id })
+        .run();
+
+      // Clean up any replaced audio attachment that is no longer referenced in the document.
+      if (previousIdsInRange.size > 0) {
+        const remainingIds = collectAudioIdsInDoc(editor);
+        for (const oldId of previousIdsInRange) {
+          if (oldId !== data.id && !remainingIds.has(oldId)) {
+            fetch(`/api/media/${oldId}`, {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sessionSeat }),
+            })
+              .then((res) => {
+                if (res.ok) onRemoveMedia(oldId);
+              })
+              .catch(() => {});
+          }
+        }
       }
 
-      setKeyword("");
-      setPosition(null);
-      setSelectionRange(null);
+      // Persist the updated HTML containing the new <span data-audio-id="..."> mark.
+      await onAutoSaveHtml(editor.getHTML());
+
+      closeMenu();
     } catch (error) {
       console.error("Keyword upload error:", error);
       alert("Failed to upload keyword sound.");
     } finally {
+      isUploadingRef.current = false;
+      isPickingFileRef.current = false;
       setIsUploading(false);
     }
   };
 
   const handleFilePicked = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file) return;
-    await uploadAndAttach(file);
+    isPickingFileRef.current = false;
+    if (!file || !selectionRange || !keyword) {
+      event.target.value = "";
+      return;
+    }
+    const targetRange = selectionRange;
+    const targetKeyword = keyword;
+    await uploadAndAttach(file, targetRange, targetKeyword);
     event.target.value = "";
   };
 
   const startRecording = async () => {
-    // Capture the current selection BEFORE the browser's mic permission
-    // prompt steals focus — otherwise the editor's blur handler can clear
-    // `selectionRange` while the user is still answering the prompt.
     const capturedRange = selectionRange;
     const capturedKeyword = keyword;
     if (!capturedRange || !capturedKeyword) return;
 
     try {
+      cancelRecordingRef.current = false;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
       recordedChunksRef.current = [];
@@ -142,20 +299,24 @@ export default function KeywordSoundBinder({ entryId, editor, onAttach }: Keywor
       recorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
         if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+        isRecordingRef.current = false;
+        setIsRecording(false);
         setRecordSeconds(0);
+
+        if (cancelRecordingRef.current) {
+          recordedChunksRef.current = [];
+          closeMenu();
+          return;
+        }
 
         const blob = new Blob(recordedChunksRef.current, { type: "audio/webm" });
         const file = new File([blob], `recording-${Date.now()}.webm`, { type: "audio/webm" });
-
-        // Restore the captured selection so uploadAndAttach's checks pass,
-        // since editor focus/selection may have shifted during recording.
-        setSelectionRange(capturedRange);
-        setKeyword(capturedKeyword);
-        await uploadAndAttach(file);
+        await uploadAndAttach(file, capturedRange, capturedKeyword);
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start();
+      isRecordingRef.current = true;
       setIsRecording(true);
       setRecordSeconds(0);
       recordTimerRef.current = window.setInterval(() => {
@@ -167,38 +328,29 @@ export default function KeywordSoundBinder({ entryId, editor, onAttach }: Keywor
     }
   };
 
-  const stopRecording = () => {
-    mediaRecorderRef.current?.stop();
-    setIsRecording(false);
+  const stopRecording = (cancel = false) => {
+    cancelRecordingRef.current = cancel;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    } else {
+      isRecordingRef.current = false;
+      setIsRecording(false);
+    }
   };
 
-  const closeMenu = () => {
-    setKeyword("");
-    setPosition(null);
-    setSelectionRange(null);
-  };
-
-  // Close (and cancel any in-progress recording) the instant the page
-  // turns away from this entry — the popup is portaled to document.body,
-  // so it's otherwise invisible to react-pageflip's page transitions and
-  // would just keep floating over whatever entry you flip to next.
   const currentEntryId = useViewStore((s) => s.currentEntryId);
   useEffect(() => {
     if (currentEntryId === entryId) return;
-    // Deliberate: this is reacting to an external signal (page navigation),
-    // not deriving state from props/state that could be computed during
-    // render — the setState calls inside stopRecording()/closeMenu() are
-    // the correct place for this cleanup, not an anti-pattern to refactor
-    // away.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (isRecording) stopRecording();
-    closeMenu();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentEntryId, entryId]);
+    if (isRecordingRef.current) {
+      stopRecording(true);
+    } else {
+      closeMenu();
+    }
+  }, [currentEntryId, entryId, closeMenu]);
 
   useEffect(() => {
-    // Cleanup if the component unmounts mid-recording.
     return () => {
+      cancelRecordingRef.current = true;
       if (mediaRecorderRef.current?.state === "recording") {
         mediaRecorderRef.current.stop();
       }
@@ -209,8 +361,12 @@ export default function KeywordSoundBinder({ entryId, editor, onAttach }: Keywor
   if (!position || !keyword) return null;
 
   const popup = (
-    <div
-      className="fixed z-50 flex items-center gap-2 rounded-lg bg-[#3d2f1f] px-3 py-2 text-xs text-[#f0e6d2] shadow-lg transition-all"
+    <motion.div
+      ref={popupRef}
+      initial={{ opacity: 0, y: 4, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.14, ease: "easeOut" }}
+      className="fixed z-50 flex items-center gap-2 rounded-lg bg-[#3d2f1f] px-3 py-2 text-xs text-[#f0e6d2] shadow-lg"
       style={{ top: position.top, left: position.left }}
       onMouseDown={(event) => event.preventDefault()}
     >
@@ -222,26 +378,44 @@ export default function KeywordSoundBinder({ entryId, editor, onAttach }: Keywor
             {String(recordSeconds % 60).padStart(2, "0")}
           </span>
           <button
-            onClick={stopRecording}
+            type="button"
+            onClick={() => stopRecording(false)}
             className="rounded bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700 transition-colors"
           >
             Stop
           </button>
+          <button
+            type="button"
+            onClick={() => stopRecording(true)}
+            className="rounded bg-white/15 px-2 py-1 font-medium text-[#f0e6d2] hover:bg-white/25 transition-colors"
+          >
+            Cancel
+          </button>
         </>
       ) : (
         <>
-          <span className="max-w-40 truncate">
-            {isUploading ? "Uploading…" : `Attach audio to "${keyword}"`}
+          <span className="max-w-44 truncate">
+            {isUploading
+              ? "Uploading…"
+              : isReplacing
+              ? `Replace audio on "${keyword}"`
+              : `Attach audio to "${keyword}"`}
           </span>
           {!isUploading && (
             <>
               <button
+                type="button"
                 onClick={startRecording}
                 className="rounded bg-[#5b3a4f] px-2 py-1 font-medium text-[#f0e6d2] hover:opacity-90 transition-opacity"
               >
                 🎙 Record
               </button>
-              <label className="cursor-pointer rounded bg-[#f0e6d2] px-2 py-1 font-medium text-[#3d2f1f] hover:bg-[#e0d6c2] transition-colors">
+              <label
+                onClick={() => {
+                  isPickingFileRef.current = true;
+                }}
+                className="cursor-pointer rounded bg-[#f0e6d2] px-2 py-1 font-medium text-[#3d2f1f] hover:bg-[#e0d6c2] transition-colors"
+              >
                 Choose file
                 <input
                   ref={fileInputRef}
@@ -252,11 +426,19 @@ export default function KeywordSoundBinder({ entryId, editor, onAttach }: Keywor
                   className="sr-only"
                 />
               </label>
+              <button
+                type="button"
+                onClick={closeMenu}
+                aria-label="Close audio menu"
+                className="ml-0.5 text-[#f0e6d2]/60 hover:text-[#f0e6d2]"
+              >
+                ×
+              </button>
             </>
           )}
         </>
       )}
-    </div>
+    </motion.div>
   );
 
   if (typeof document === "undefined") return null;

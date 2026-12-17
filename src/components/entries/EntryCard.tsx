@@ -3,7 +3,9 @@
 import { useState } from "react";
 import type { MockEntry } from "@/types";
 import { canEdit, isWindowOpen } from "@/lib/permissions";
+import { formatEntryDate, getSeatLabel } from "@/lib/format";
 import { useSeatStore } from "@/store/useSeatStore";
+import { useAccountStore } from "@/store/useAccountStore";
 import { useEntries } from "@/hooks/useEntries";
 import EntryEditor from "@/components/entries/EntryEditor";
 import EditWindowBadge from "@/components/entries/EditWindowBadge";
@@ -14,8 +16,6 @@ import EntryTags from "@/components/entries/EntryTags";
 interface EntryCardProps {
   entry: MockEntry;
   variant?: "scroll" | "diary";
-  onFlipNext?: () => void;
-  onFlipPrev?: () => void;
 }
 
 function LockIcon() {
@@ -43,12 +43,14 @@ function TrashIcon() {
 export default function EntryCard({
   entry,
   variant = "scroll",
-  onFlipNext,
-  onFlipPrev,
 }: EntryCardProps) {
   const sessionSeat = useSeatStore((s) => s.sessionSeat);
+  const seatNames = useAccountStore((s) => s.seatNames);
   const updateEntry = useEntries((s) => s.updateEntry);
   const deleteEntry = useEntries((s) => s.deleteEntry);
+  const attachMediaLocal = useEntries((s) => s.attachMediaLocal);
+  const removeMediaLocal = useEntries((s) => s.removeMediaLocal);
+
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isEditingTag, setIsEditingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState(entry.tag ?? "");
@@ -64,19 +66,15 @@ export default function EntryCard({
     updateEntry(entry.id, { tags });
   };
 
-  const formattedDate = new Date(entry.date).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  const ownerLabel = entry.ownerSeat === "USER_ONE" ? "User 1" : "User 2";
+  const formattedDate = formatEntryDate(entry.date);
+  const ownerLabel = getSeatLabel(entry.ownerSeat, seatNames);
 
   const editable = canEdit(entry, sessionSeat);
   const isOwner = sessionSeat === entry.ownerSeat;
   const windowOpen = isWindowOpen(entry.lastSavedAt);
 
-  const handleSave = (html: string) => {
-    updateEntry(entry.id, { content: html, lastSavedAt: new Date().toISOString() });
+  const handleSave = async (html: string) => {
+    await updateEntry(entry.id, { content: html });
   };
 
   const handleDelete = () => {
@@ -89,8 +87,14 @@ export default function EntryCard({
 
   const handleRemoveMedia = async (attachmentId: string) => {
     try {
-      await fetch(`/api/media/${attachmentId}`, { method: 'DELETE' });
-      updateEntry(entry.id, { media: entry.media.filter((m) => m.id !== attachmentId) });
+      const res = await fetch(`/api/media/${attachmentId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionSeat }),
+      });
+      if (res.ok) {
+        removeMediaLocal(entry.id, attachmentId);
+      }
     } catch (error) {
       console.error("Failed to delete media:", error);
     }
@@ -105,89 +109,87 @@ export default function EntryCard({
       }
     >
       {variant !== "diary" && (
-        <div className="absolute right-0 top-0">
-          <SoundDots
-            entryId={entry.id}
-            media={entry.media}
-            editable={editable}
-            onChange={(media) => updateEntry(entry.id, { media })}
-            onRemove={handleRemoveMedia}
-          />
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-4 border-b border-[#3d2f1f]/10 pb-2 text-sm text-[#8a7a63]">
+            <span>{formattedDate}</span>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-[#e8ddc7] px-2.5 py-0.5 text-xs text-[#3d2f1f]">
+                {ownerLabel}
+              </span>
+              <SoundDots
+                entryId={entry.id}
+                media={entry.media}
+                editable={editable}
+                onAttach={(attachment) => attachMediaLocal(entry.id, attachment)}
+                onRemove={handleRemoveMedia}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-center pt-1">
+            {isEditingTag ? (
+              <input
+                autoFocus
+                value={tagDraft}
+                placeholder="Untitled"
+                onChange={(e) => setTagDraft(e.target.value)}
+                onBlur={handleTagCommit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  if (e.key === "Escape") {
+                    setTagDraft(entry.tag ?? "");
+                    setIsEditingTag(false);
+                  }
+                }}
+                className="diary-display w-full bg-transparent text-center text-3xl italic leading-none outline-none placeholder:not-italic placeholder:text-[#a3907c] md:text-4xl"
+              />
+            ) : entry.tag ? (
+              isOwner ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTagDraft(entry.tag ?? "");
+                    setIsEditingTag(true);
+                  }}
+                  className="diary-display w-full text-center text-3xl italic leading-none outline-none md:text-4xl"
+                >
+                  {entry.tag}
+                </button>
+              ) : (
+                <p className="diary-display text-center text-3xl italic leading-none md:text-4xl">
+                  {entry.tag}
+                </p>
+              )
+            ) : isOwner ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTagDraft("");
+                  setIsEditingTag(true);
+                }}
+                className="diary-display w-full text-center text-3xl italic leading-none text-[#a3907c] outline-none md:text-4xl"
+              >
+                Untitled
+              </button>
+            ) : (
+              <p className="diary-display text-center text-3xl italic leading-none text-[#a3907c] md:text-4xl">
+                Untitled
+              </p>
+            )}
+          </div>
+          <EntryTags tags={entry.tags ?? []} editable={isOwner} onChange={handleTagsChange} />
+        </>
       )}
-
-      <div className="flex items-center justify-between text-sm text-[#8a7a63]">
-        <span>{formattedDate}</span>
-        <span className="rounded-full bg-[#e8ddc7] px-2 py-0.5 text-xs">{ownerLabel}</span>
-      </div>
-
-{variant !== "diary" && (
-<>
-<div className="flex justify-center">
-  {isEditingTag ? (
-    <input
-      autoFocus
-      value={tagDraft}
-      placeholder="Untitled"
-      onChange={(e) => setTagDraft(e.target.value)}
-      onBlur={handleTagCommit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        if (e.key === "Escape") {
-          setTagDraft(entry.tag ?? "");
-          setIsEditingTag(false);
-        }
-      }}
-      className="diary-display w-full bg-transparent text-center text-3xl italic leading-none outline-none placeholder:not-italic placeholder:text-[#a3907c] md:text-4xl"
-    />
-  ) : entry.tag ? (
-    isOwner ? (
-      <button
-        type="button"
-        onClick={() => {
-          setTagDraft(entry.tag ?? "");
-          setIsEditingTag(true);
-        }}
-        className="diary-display w-full text-center text-3xl italic leading-none outline-none md:text-4xl"
-      >
-        {entry.tag}
-      </button>
-    ) : (
-      <p className="diary-display text-center text-3xl italic leading-none md:text-4xl">
-        {entry.tag}
-      </p>
-    )
-  ) : isOwner ? (
-    <button
-      type="button"
-      onClick={() => {
-        setTagDraft("");
-        setIsEditingTag(true);
-      }}
-      className="diary-display w-full text-center text-3xl italic leading-none text-[#a3907c] outline-none md:text-4xl"
-    >
-      Untitled
-    </button>
-  ) : (
-    <p className="diary-display text-center text-3xl italic leading-none text-[#a3907c] md:text-4xl">
-      Untitled
-    </p>
-  )}
-</div>
-<EntryTags tags={entry.tags ?? []} editable={editable} onChange={handleTagsChange} />
-</>
-)}
 
       {/* Always render EntryEditor so KeywordSoundBinder is active across all pages */}
       <EntryEditor
         entryId={entry.id}
         content={entry.content}
         editable={editable}
-        media={entry.media}
+        minHeightClass={variant === "diary" ? "min-h-[9rem]" : "min-h-[14rem]"}
         onSave={handleSave}
-        onMediaChange={(media) => updateEntry(entry.id, { media })}
-        onFlipNext={onFlipNext}
-        onFlipPrev={onFlipPrev}
+        onMediaAttach={(attachment) => attachMediaLocal(entry.id, attachment)}
+        onMediaRemove={(attachmentId) => removeMediaLocal(entry.id, attachmentId)}
       />
 
       {!entry.lastSavedAt && (
