@@ -23,6 +23,8 @@ jobs:
         run: npx tsc --noEmit
       - name: ESLint
         run: npm run lint
+      - name: Unit tests (permissions & XSS sanitizer)
+        run: npm test
       - name: Production build
         env:
           DATABASE_URL: "postgresql://user:pass@localhost:5432/chitthiya"
