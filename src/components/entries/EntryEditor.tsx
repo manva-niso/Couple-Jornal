@@ -41,6 +41,9 @@ export default function EntryEditor({
   const onSaveRef = useRef(onSave);
   const autosaveEnabledRef = useRef(autosave);
   const savingRef = useRef(false);
+  const editRevisionRef = useRef(0);
+  const isDirtyRef = useRef(false);
+  const draftKey = `chitthiya:draft:${entryId}`;
 
   useEffect(() => {
     contentRef.current = content;
@@ -59,6 +62,9 @@ export default function EntryEditor({
   }, [autosave]);
 
   const [isDirty, setIsDirty] = useState(false);
+  useEffect(() => {
+    isDirtyRef.current = isDirty;
+  }, [isDirty]);
   const [isFocused, setIsFocused] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<"idle" | "saving" | "saved">("idle");
   const [wordCount, setWordCount] = useState(() => {
@@ -72,11 +78,21 @@ export default function EntryEditor({
       window.clearTimeout(autosaveTimerRef.current);
       autosaveTimerRef.current = null;
     }
+    const saveRev = editRevisionRef.current;
     savingRef.current = true;
     setSaveFeedback("saving");
     try {
       await onSaveRef.current(html);
-      setIsDirty(false);
+      // Only clear dirty state & draft backup if user hasn't typed newer prose while PATCH was in flight.
+      if (editRevisionRef.current === saveRev) {
+        setIsDirty(false);
+        isDirtyRef.current = false;
+        try {
+          window.localStorage.removeItem(draftKey);
+        } catch {
+          // ignore storage quota / privacy mode errors
+        }
+      }
       setSaveFeedback("saved");
       if (withChime) playSoftInkSave();
       window.setTimeout(() => setSaveFeedback("idle"), 1600);
@@ -85,7 +101,7 @@ export default function EntryEditor({
     } finally {
       savingRef.current = false;
     }
-  }, []);
+  }, [draftKey]);
 
   const editor = useEditor({
     extensions: [
@@ -122,9 +138,23 @@ export default function EntryEditor({
     onUpdate: ({ editor: ed }) => {
       const html = ed.getHTML();
       const dirty = normalizeHtml(html) !== normalizeHtml(contentRef.current);
+      editRevisionRef.current += 1;
       setIsDirty(dirty);
+      isDirtyRef.current = dirty;
       const plain = stripHtml(html);
       setWordCount(plain ? plain.split(/\s+/).length : 0);
+
+      if (ed.isEditable) {
+        try {
+          if (dirty && normalizeHtml(html) !== "") {
+            window.localStorage.setItem(draftKey, html);
+          } else {
+            window.localStorage.removeItem(draftKey);
+          }
+        } catch {
+          // ignore storage quota / privacy mode errors
+        }
+      }
 
       if (autosaveTimerRef.current) {
         window.clearTimeout(autosaveTimerRef.current);
@@ -157,7 +187,33 @@ export default function EntryEditor({
     };
   }, [editor]);
 
+  // Recover any unsaved localStorage draft on mount when editor is ready.
   useEffect(() => {
+    if (!editor || !editable) return;
+    try {
+      const savedDraft = window.localStorage.getItem(draftKey);
+      if (
+        savedDraft &&
+        normalizeHtml(savedDraft) !== "" &&
+        normalizeHtml(savedDraft) !== normalizeHtml(contentRef.current)
+      ) {
+        editor.commands.setContent(savedDraft, { emitUpdate: false });
+        const plain = stripHtml(savedDraft);
+        const timer = window.setTimeout(() => {
+          setWordCount(plain ? plain.split(/\s+/).length : 0);
+          setIsDirty(true);
+          isDirtyRef.current = true;
+        }, 0);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [editor, editable, draftKey]);
+
+  useEffect(() => {
+    // Guard against delayed PATCH responses overwriting newer in-flight edits.
+    if (isDirtyRef.current) return;
     if (editor && normalizeHtml(editor.getHTML()) !== normalizeHtml(content)) {
       editor.commands.setContent(content, { emitUpdate: false });
     }
