@@ -1,38 +1,65 @@
-```Link to the site - https://letterschitthiya.vercel.app/journal ```
+# Chitthiya
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+**Chitthiya** is a private two-seat keepsake journal featuring dual **Scroll** and **Diary** reading/writing views, inline keyword-bound audio memories, and a 15-minute post-save edit lock — built with **Next.js 16**, **React 19**, **TypeScript**, **Tailwind CSS 4**, **TipTap 3**, **Framer Motion**, **Zustand**, **Prisma 7**, **PostgreSQL**, **Vercel Blob**, and **jose** JWT sessions.
 
-## Getting Started
+- **Live App (Vercel):** [https://letterschitthiya.vercel.app/journal](https://letterschitthiya.vercel.app/journal)
 
-First, run the development server:
+## Architecture Highlights
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Two-Seat Private Auth**: Single shared account login with independent seat PINs (`USER_ONE` / `USER_TWO`), per-seat lockout tracking, and `HttpOnly` HS256 JWT cookies (`chitthiya_session`).
+- **Dual Tactile Surfaces**:
+  - **Scroll Mode (`ScrollCanvas`)**: Vertically unrolling aged-parchment scroll with walnut finial rollers, tag-filterable Index drawer, inline writing cue, and smooth entry transitions.
+  - **Diary Mode (`DiaryBook`)**: Closed leather-bound cover opening to an Index and page-flip spreads via `react-pageflip`, safely keyed on entry IDs to support live add/delete without DOM reparenting crashes.
+- **Draft-Safe 15-Minute Edit Lock**: New entries remain editable drafts (`lastSavedAt = null`) with no countdown until the author explicitly clicks **Save** (`Ctrl+S`), which starts the 15-minute edit window; expired entries can only be unlocked by the partner seat.
+- **Inline Keyword Audio Binding**: TipTap custom mark (`audioKeyword`) lets authors highlight any word/phrase to record or upload audio clips directly to Vercel Blob / PostgreSQL, play on click, replace, or remove inline.
+- **PDF & Backup Export**: Client-side PDF export (with optional sound labels), dedicated print route (`/print/[entryId]`), and full journal `.zip` backup download (`/api/export`).
+
+## Project Structure
+
+```text
+.
+├── prisma/
+│   ├── schema.prisma         # Account, AuthIdentifier, SeatCredential, Entry, MediaAttachment
+│   └── migrations/           # Prisma PostgreSQL migrations
+├── public/textures/          # Parchment surface texture
+└── src/
+    ├── app/
+    │   ├── (auth)/           # /login, /register
+    │   ├── (app)/            # /journal, /settings/{account,media,permissions}
+    │   ├── print/[entryId]/  # Server-rendered printable letter view
+    │   └── api/              # Next.js Route Handlers (auth, account, entries, media, export)
+    ├── components/           # diary/, scroll/, entries/, profile/, seat/, ui/
+    ├── hooks/                # useEntries store actions
+    ├── lib/                  # auth, permissions, prisma, format, sfx
+    ├── store/                # Zustand stores (seat, theme, view, filter, toast, sound pref)
+    └── types/                # Shared TypeScript & react-pageflip declarations
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Quick Start
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+npx prisma generate
+npx prisma migrate dev
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+*(Uses `next dev --webpack` for local compatibility on Windows paths containing apostrophes.)*
 
-## Learn More
+App runs at `http://localhost:3000`.
 
-To learn more about Next.js, take a look at the following resources:
+## API Endpoints
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`
+- `GET|PATCH /api/account`, `PATCH /api/account/password`
+- `GET|POST /api/entries`, `PATCH|DELETE /api/entries/[id]`, `PATCH /api/entries/[id]/permission`
+- `GET /api/media`, `POST /api/media/upload`, `GET|DELETE /api/media/[id]`
+- `GET /api/export`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Checks & Build
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
