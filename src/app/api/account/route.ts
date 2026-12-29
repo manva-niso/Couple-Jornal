@@ -55,7 +55,7 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const { identifier, seat, displayName, pin, sessionSeat } = body as Record<string, unknown>;
+  const { identifier, seat, displayName, pin } = body as Record<string, unknown>;
 
   // Path 1: updating the shared login identifier
   if (typeof identifier === "string") {
@@ -94,7 +94,7 @@ export async function PATCH(req: Request) {
   }
 
   // Path 2: updating or initializing a seat credential (displayName and/or PIN)
-  if (!isValidSeat(seat) || !isValidSeat(sessionSeat)) {
+  if (!isValidSeat(seat)) {
     return NextResponse.json({ error: "Invalid seat." }, { status: 400 });
   }
 
@@ -104,9 +104,8 @@ export async function PATCH(req: Request) {
   const targetCred = credentials.find((c) => c.seat === seat);
   const otherCred = credentials.find((c) => c.seat !== seat);
 
-  // An existing seat can only be modified by that seat; an unconfigured second
-  // seat can be initialized from the signed-in account.
-  if (targetCred && sessionSeat !== seat) {
+  // An existing seat can only be modified by that seat (verified from the signed cookie).
+  if (targetCred && session.seat !== seat) {
     return NextResponse.json(
       { error: "You can only update your own seat's name and PIN." },
       { status: 403 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canEdit } from "@/lib/permissions";
-import { isValidSeat } from "@/lib/format";
+import { sanitizeJournalHtml } from "@/lib/sanitize";
 import { del } from "@vercel/blob";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -15,14 +15,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const { sessionSeat, changes } = body as {
-    sessionSeat?: unknown;
+  // Always trust the signed session cookie's seat, never a client-supplied sessionSeat.
+  const activeSeat = session.seat;
+  const { changes } = body as {
     changes?: Record<string, unknown>;
   };
 
-  if (!isValidSeat(sessionSeat)) {
-    return NextResponse.json({ error: "Invalid seat." }, { status: 400 });
-  }
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
     return NextResponse.json({ error: "Invalid changes." }, { status: 400 });
   }
@@ -46,7 +44,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (typeof changes.content !== "string") {
       return NextResponse.json({ error: "Invalid content." }, { status: 400 });
     }
-    data.content = changes.content;
+    data.content = sanitizeJournalHtml(changes.content);
     data.lastSavedAt = new Date();
   }
 
@@ -77,9 +75,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   // The tag/tags/date are labels owned by the author; only content is gated by
   // the 15-minute editing window + unlock flag.
-  const isOwner = entry.ownerSeat === sessionSeat;
+  const isOwner = entry.ownerSeat === activeSeat;
   const changingGatedField = data.content !== undefined;
-  const allowed = changingGatedField ? canEdit(entry, sessionSeat) : isOwner;
+  const allowed = changingGatedField ? canEdit(entry, activeSeat) : isOwner;
 
   if (!allowed) {
     return NextResponse.json({ error: "You don't have permission to edit this entry." }, { status: 403 });
@@ -94,16 +92,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   return NextResponse.json({ entry: updated });
 }
 
-export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
 
-  const body = await req.json().catch(() => null);
-  const sessionSeat = body && typeof body === "object" ? (body as Record<string, unknown>).sessionSeat : undefined;
-  if (!isValidSeat(sessionSeat)) {
-    return NextResponse.json({ error: "Invalid seat." }, { status: 400 });
-  }
+  const activeSeat = session.seat;
 
   const entry = await prisma.entry.findUnique({
     where: { id },
@@ -115,7 +109,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   }
 
   // RULE: An entry owner can ALWAYS delete their own entries anytime.
-  if (entry.ownerSeat !== sessionSeat) {
+  if (entry.ownerSeat !== activeSeat) {
     return NextResponse.json({ error: "You don't have permission to delete this entry." }, { status: 403 });
   }
 

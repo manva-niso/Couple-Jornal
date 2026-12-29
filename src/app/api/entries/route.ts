@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { Seat } from "@/app/generated/prisma/client";
 
 export async function GET() {
   const session = await getSession();
@@ -20,22 +19,28 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
 
   const body = await req.json().catch(() => null);
-  if (!body) return NextResponse.json({ error: "Invalid body." }, { status: 400 });
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid body." }, { status: 400 });
+  }
 
-  const { date, tag, sessionSeat } = body as { date: string; tag: string | null; sessionSeat: Seat };
-  if (sessionSeat !== Seat.USER_ONE && sessionSeat !== Seat.USER_TWO) {
-    return NextResponse.json({ error: "Invalid seat." }, { status: 400 });
+  const { date, tag } = body as { date?: unknown; tag?: unknown };
+  if (typeof date !== "string" || Number.isNaN(Date.parse(date))) {
+    return NextResponse.json({ error: "Invalid date." }, { status: 400 });
+  }
+  if (tag !== undefined && tag !== null && typeof tag !== "string") {
+    return NextResponse.json({ error: "Invalid tag." }, { status: 400 });
   }
 
   const position = await prisma.entry.count({ where: { accountId: session.accountId } });
 
+  // Seat always comes from the signed session cookie, never the request body.
   const entry = await prisma.entry.create({
     data: {
       date: new Date(date),
-      tag: tag || null,
+      tag: (tag as string | null | undefined) || null,
       content: "",
       position,
-      ownerSeat: sessionSeat,
+      ownerSeat: session.seat,
       accountId: session.accountId,
     },
     include: { media: true },

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { deletePrivateMedia } from '@/lib/storage';
 import { getSession } from '@/lib/auth';
-import { getAudioContentType, isValidSeat } from '@/lib/format';
+import { getAudioContentType } from '@/lib/format';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -42,20 +42,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 }
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await getSession();
     if (!session) return new NextResponse('Unauthorized', { status: 401 });
-
-    const body = await request.json().catch(() => null);
-    const { searchParams } = new URL(request.url);
-    const sessionSeat =
-      (body && typeof body === 'object' ? (body as Record<string, unknown>).sessionSeat : undefined) ??
-      searchParams.get('sessionSeat');
-
-    if (!isValidSeat(sessionSeat)) {
-      return new NextResponse('Invalid seat', { status: 400 });
-    }
 
     const { id } = await params;
     const cleanId = id.split('.')[0];
@@ -69,7 +59,8 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       return new NextResponse('Media not found', { status: 404 });
     }
 
-    if (media.entry.ownerSeat !== sessionSeat) {
+    // Seat always comes from the signed session cookie.
+    if (media.entry.ownerSeat !== session.seat) {
       return new NextResponse('Forbidden', { status: 403 });
     }
 

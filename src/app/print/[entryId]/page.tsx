@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatEntryDate, getSeatLabel } from "@/lib/format";
+import { sanitizeJournalHtml } from "@/lib/sanitize";
 import PrintButton from "@/components/entries/PrintButton";
 
 export default async function PrintEntryPage({
@@ -42,7 +43,9 @@ export default async function PrintEntryPage({
 
         <div
           className="prose prose-lg mx-auto max-w-none font-serif leading-8 text-[#3d2f1f]"
-          dangerouslySetInnerHTML={{ __html: entry.content || "<em>This letter is empty.</em>" }}
+          dangerouslySetInnerHTML={{
+            __html: sanitizeJournalHtml(entry.content) || "<em>This letter is empty.</em>",
+          }}
         />
 
         <div className="mt-16 flex justify-center print:hidden">
