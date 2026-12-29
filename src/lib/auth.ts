@@ -6,17 +6,8 @@
 // entirely lib/pin.ts's job, against that account's two SeatCredential rows.
 //
 // Session note: createSession() binds {accountId, seat} into a signed
-// cookie once, at login. That `seat` value is only ever the LOGIN-TIME
-// DEFAULT — used to seed the client's useSeatStore when the page first
-// loads. Once switching seats is unrestricted (SeatSwitcher.tsx), the
-// client is trusted to say which seat it's currently acting as on each
-// request to the Module 3.3 entries API — the session's original seat is
-// never re-checked or used to reject a switch. Re-deriving "current seat"
-// from this cookie on every request would silently reintroduce the
-// re-auth-like behavior build-guide-v4 explicitly removed.
-//
-// Requires `jose` for signed cookies — not yet in package.json:
-//   npm install jose
+// HttpOnly cookie using `jose`. All mutating API routes derive the acting seat
+// strictly from this verified cookie — never from client-supplied request fields.
 
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
