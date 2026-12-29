@@ -1,18 +1,21 @@
 # Chitthiya
 
-**Chitthiya** is a private two-seat keepsake journal featuring dual **Scroll** and **Diary** reading/writing views, inline keyword-bound audio memories, and a 15-minute post-save edit lock — built with **Next.js 16**, **React 19**, **TypeScript**, **Tailwind CSS 4**, **TipTap 3**, **Framer Motion**, **Zustand**, **Prisma 7**, **PostgreSQL**, **Vercel Blob**, and **jose** JWT sessions.
+[![CI](https://github.com/manva-niso/Couple-Jornal/actions/workflows/ci.yml/badge.svg)](https://github.com/manva-niso/Couple-Jornal/actions/workflows/ci.yml)
+
+**Chitthiya** is a private two-seat keepsake journal featuring dual **Scroll** and **Diary** reading/writing views, inline keyword-bound audio memories, and a 15-minute post-save edit lock — built with **Next.js 16**, **React 19**, **TypeScript**, **Tailwind CSS 4**, **TipTap 3**, **Framer Motion**, **Zustand**, **Prisma 7**, **PostgreSQL**, **Vercel Blob**, **`sanitize-html`**, and **jose** JWT sessions.
 
 - **Live App (Vercel):** [https://letterschitthiya.vercel.app/journal](https://letterschitthiya.vercel.app/journal)
 
 ## Architecture Highlights
 
-- **Two-Seat Private Auth**: Single shared account login with independent seat PINs (`USER_ONE` / `USER_TWO`), per-seat lockout tracking, and `HttpOnly` HS256 JWT cookies (`chitthiya_session`).
-- **Dual Tactile Surfaces**:
-  - **Scroll Mode (`ScrollCanvas`)**: Vertically unrolling aged-parchment scroll with walnut finial rollers, tag-filterable Index drawer, inline writing cue (`Write your letter here…`), and smooth entry transitions.
-  - **Diary Mode (`DiaryBook`)**: Closed leather-bound cover opening to an Index and page-flip spreads via `react-pageflip`, safely keyed on entry IDs to support live add/delete without DOM reparenting crashes.
-- **Draft-Safe 15-Minute Edit Lock**: New entries remain editable drafts (`lastSavedAt = null`) with no countdown until the author explicitly clicks **Save** (`Ctrl+S`), starting the 15-minute edit window; expired entries can only be unlocked by the partner seat.
-- **Inline Keyword Audio Binding**: TipTap custom mark (`audioKeyword`) lets authors highlight any word/phrase to record or upload audio clips to Vercel Blob / PostgreSQL, play on click, replace, or remove inline.
-- **PDF & Backup Export**: Client-side PDF export (with optional sound labels), dedicated print route (`/print/[entryId]`), and full journal `.zip` backup download (`/api/export`).
+- **Security & Seat Enforcement**: All 6 mutating API routes derive the acting seat strictly from the signed `HttpOnly` JWT cookie (`session.seat`, never client-supplied `sessionSeat`). Server-side HTML sanitization uses **`sanitize-html`** (allowlisting `span[data-audio-id]` while blocking `<img/src=x/onerror=alert(1)>`, `<script>`, `<svg onload>`, and `javascript:` links), paired with a live **Content-Security-Policy** header, security headers, and 15 MB audio-only MIME upload validation.
+- **Resilience & Accessibility**: Monotonic revision guard against stale `PATCH` clobbering, `localStorage` unsaved draft recovery (`EntryEditor.tsx`), `@media (prefers-reduced-motion: reduce)`, and green GitHub Actions CI (`tsc`, `eslint`, `next build` 18/18 pages).
+- **Two-Seat Private Auth**: Single shared account login with independent seat PINs (`USER_ONE` / `USER_TWO`) and per-seat lockout tracking.
+- **Dual Tactile Surfaces**: **Scroll Mode (`ScrollCanvas`)** with walnut finial rollers and **Diary Mode (`DiaryBook`)** with `react-pageflip`, safely keyed on entry IDs.
+- **Draft-Safe 15-Minute Edit Lock & Inline Audio Binding**: New entries remain drafts (`lastSavedAt = null`) until saved; TipTap custom mark (`audioKeyword`) binds clips via `data-audio-id`.
+- **PDF & Backup Export**: Client-side PDF export, print route (`/print/[entryId]`, sanitized), and full `.zip` backup (`/api/export`).
+
+> **Known limitations / backlog:** Add automated Vitest tests (edit lock, `sanitize-html`, seat-spoofing rejection), untrack committed `src/app/generated/` Prisma files, add a read-only demo/guest preview, and consider renaming repo from `Couple-Jornal` to `chitthiya-journal`.
 
 ## Data & Flow Diagrams
 
