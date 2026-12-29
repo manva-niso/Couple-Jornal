@@ -39,6 +39,7 @@ export function sanitizeJournalHtml(input: string): string {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: {
       a: ["href", "target", "rel"],
+      span: ["data-audio-id"],
     },
     allowedSchemes: ["http", "https", "mailto"],
     transformTags: {
