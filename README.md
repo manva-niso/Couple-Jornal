@@ -6,24 +6,6 @@
 
 - **Live App (Vercel):** [https://letterschitthiya.vercel.app/journal](https://letterschitthiya.vercel.app/journal)
 
-## Screenshots
-
-| Login (Two-Seat PIN Auth) | Scroll Mode |
-| :---: | :---: |
-| ![Login](docs/screenshots/login.png) | ![Scroll Mode](docs/screenshots/journal-scroll.png) |
-
-| Diary Mode (Hardcover View) | Account & Seat Isolation |
-| :---: | :---: |
-| ![Diary Mode](docs/screenshots/journal-diary.png) | ![Account Settings](docs/screenshots/settings-account.png) |
-
-| Permissions & 15-Min Edit Window | Media Library |
-| :---: | :---: |
-| ![Permissions](docs/screenshots/settings-permissions.png) | ![Media Library](docs/screenshots/settings-media.png) |
-
-| Printable Letter View |
-| :---: |
-| ![Print View](docs/screenshots/print-view.png) |
-
 ## Architecture Highlights
 
 - **Security & Seat Enforcement**: All 6 mutating API routes derive the acting seat strictly from the signed `HttpOnly` JWT cookie (`session.seat`, never client-supplied `sessionSeat`). Server-side HTML sanitization uses **`sanitize-html`** (allowlisting `span[data-audio-id]` while blocking `<img/src=x/onerror=alert(1)>`, `<script>`, `<svg onload>`, and `javascript:` links), paired with a live **Content-Security-Policy** header, security headers, and 15 MB audio-only MIME upload validation.
